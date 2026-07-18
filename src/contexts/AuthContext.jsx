@@ -32,8 +32,6 @@ export function AuthProvider({ children }) {
         .eq('id', userId)
         .maybeSingle()
 
-      if (error) console.error('Error fetching profile from DB:', error)
-
       if (data) {
         setProfile(data)
       } else {
@@ -41,17 +39,17 @@ export function AuthProvider({ children }) {
         const { data: { session } } = await supabase.auth.getSession()
         const authUser = session?.user
         const meta = authUser?.user_metadata
-        
+
         // Mapeo inteligente para Google OAuth y Email/Password
-        const firstName = meta?.first_name || 
-                          meta?.given_name || 
-                          meta?.full_name?.split(' ')[0] || 
-                          authUser?.email?.split('@')[0] || 
-                          'Usuario';
-        const lastName = meta?.last_name || 
-                         meta?.family_name || 
-                         meta?.full_name?.split(' ').slice(1).join(' ') || 
-                         '';
+        const firstName = meta?.first_name ||
+          meta?.given_name ||
+          meta?.full_name?.split(' ')[0] ||
+          authUser?.email?.split('@')[0] ||
+          'Usuario';
+        const lastName = meta?.last_name ||
+          meta?.family_name ||
+          meta?.full_name?.split(' ').slice(1).join(' ') ||
+          '';
 
         const newProfile = {
           id: userId,
@@ -135,9 +133,9 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ 
-      user, profile, loading, signUp, signIn, signInWithGoogle, 
-      resetPassword, updatePassword, signOut, updateProfile 
+    <AuthContext.Provider value={{
+      user, profile, loading, signUp, signIn, signInWithGoogle,
+      resetPassword, updatePassword, signOut, updateProfile
     }}>
       {children}
     </AuthContext.Provider>

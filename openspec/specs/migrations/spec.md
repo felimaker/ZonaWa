@@ -128,14 +128,6 @@ Si se crea una nueva tabla, es obligatorio:
   * Publicación `supabase_realtime` configurada e inicializada para las tablas `whatsapp_numbers`, `conversations`, `messages` y `usage_logs`.
   * Trigger de sincronización de perfiles `on_auth_user_created` para copiar nuevos usuarios creados desde Supabase Auth a `profiles`.
 
-### v1.1.0 - Integración con CRM y Webhooks de Terceros (2026-07-18)
-* **Nombre de Archivo:** `20260718000000_add_crm_integration.sql`
-* **Cambios:**
-  * Creación de la tabla `crm_api_keys` para autenticar a CRMs de forma segura por usuario mediante hashes SHA-256 de API Keys.
-  * Creación de la tabla `crm_webhooks` para despachar eventos de chat en tiempo real a los CRMs del usuario.
-  * Configuración de políticas RLS para ambas tablas.
-  * Índices creados para optimización de búsquedas sobre hashes de API Keys y usuario.
-
 ## Requirements
 ### Requirement: Inmutabilidad de las Migraciones Ejecutadas
 Cualquier cambio estructural en la base de datos SHALL ejecutarse mediante un script de migración inmutable y secuencial acompañado de su correspondiente script de rollback.

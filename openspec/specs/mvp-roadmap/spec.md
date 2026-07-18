@@ -45,13 +45,11 @@ graph TD
   * Integrar el interruptor para activar/desactivar bots aplicando la validación de un máximo de 5 bots activos.
 * **Criterio de Aceptación:** Escanear un QR conecta el teléfono correctamente. Intentar activar un sexto bot arroja un error y no guarda el estado en Supabase.
 
-### Fase 4: Módulo de Agentes y Asociación
-* **Objetivo:** Administrar los agentes de IA (CRUD) y permitir asociar un agente e IA activa a cada número de teléfono.
+### Fase 4: Módulo de Configuración de Agentes
+* **Objetivo:** Permitir definir la personalidad y reglas de comportamiento del bot para cada teléfono.
 * **Tareas:**
-  * Crear la vista `/agents` (antes `/styles`).
-  * Diseñar la interfaz de creación y edición de Agentes de IA.
-  * Permitir vincular un Agente y un Proveedor de IA a un número de WhatsApp seleccionado.
-  * Modificar el módulo `/settings` para que sirva única y exclusivamente para configuraciones generales de la aplicación.
+  * Crear la vista `/settings`.
+  * Diseñar el formulario para configurar el prompt de sistema, temperatura, tokens límites y disparadores por palabras clave.
   * Guardar los parámetros en la tabla `bot_configurations` y `agents`.
 * **Criterio de Aceptación:** Cada número conectado puede tener asignado un agente independiente con su propia configuración de IA y disparadores.
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../components/Toast'
-import { Sparkles, Save, Loader2, Plus, Edit, Trash2, Sliders, Tag, X, Bot, ArrowRight, Smartphone, ShieldCheck } from 'lucide-react'
+import { Bot, Save, Loader2, Plus, Edit, Trash2, ArrowLeft, Smartphone } from 'lucide-react'
 
 const PROVIDER_MODELS = {
   openai: [
@@ -37,73 +37,45 @@ export default function Agents() {
   const { user } = useAuth()
   const { toast } = useToast()
   
-  // Navigation Tabs State
-  const [activeTab, setActiveTab] = useState('profiles') // 'profiles' | 'association'
-
-  // Tab 1: Agents CRUD State
   const [agents, setAgents] = useState([])
-  const [loadingAgents, setLoadingAgents] = useState(true)
-  const [savingAgent, setSavingAgent] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [activeProviders, setActiveProviders] = useState([])
-  const [editingAgent, setEditingAgent] = useState(null) // null = new, object = edit
+  
+  // State for CRUD flow: editingAgent === null means listing, otherwise represents edit or create mode
   const [isEditing, setIsEditing] = useState(false)
-  const [agentForm, setAgentForm] = useState({
-    name: '', role_prompt: '', model: 'gpt-4o-mini', rules: [],
-    temperature: 0.7, max_tokens: 300
+  const [editingAgent, setEditingAgent] = useState(null) // null means new, object means editing
+  const [form, setForm] = useState({
+    name: '',
+    role_prompt: '',
+    model: 'gpt-4o-mini',
+    rules: [],
+    temperature: 0.7,
+    max_tokens: 300
   })
-
-  // Tab 2: Association State
-  const [numbers, setNumbers] = useState([])
-  const [connections, setConnections] = useState([])
-  const [selectedNumber, setSelectedNumber] = useState('')
-  const [loadingConfig, setLoadingConfig] = useState(false)
-  const [savingConfig, setSavingConfig] = useState(false)
-  const [configForm, setConfigForm] = useState({
-    connection_id: '',
-    agent_id: '',
-    trigger_mode: 'all',
-    triggers: [],
-    handoff_triggers: ['humano', 'asesor', 'soporte'],
-    fallback_message: 'Lo siento, no pude procesar tu solicitud.',
-    respond_saved_contacts: true,
-    unsaved_contacts_action: 'respond',
-    inactivity_wait_minutes: 30
-  })
-  const [triggerInput, setTriggerInput] = useState('')
-  const [handoffInput, setHandoffInput] = useState('')
 
   useEffect(() => {
     if (user) {
       fetchAgents()
       fetchActiveProviders()
-      fetchNumbers()
-      fetchConnections()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
 
-  useEffect(() => {
-    if (selectedNumber) {
-      loadBotConfig(selectedNumber)
-    } else {
-      setConfigForm({
-        connection_id: '', agent_id: '', trigger_mode: 'all', triggers: [],
-        handoff_triggers: ['humano', 'asesor', 'soporte'],
-        fallback_message: 'Lo siento, no pude procesar tu solicitud.',
-        respond_saved_contacts: true, unsaved_contacts_action: 'respond',
-        inactivity_wait_minutes: 30
-      })
-    }
-  }, [selectedNumber])
-
-  // ==========================================
-  // API FETCH FUNCTIONS
-  // ==========================================
   async function fetchAgents() {
-    setLoadingAgents(true)
+    setLoading(true)
     try {
       const { data, error } = await supabase
         .from('agents')
-        .select('*')
+        .select(`
+          *,
+          bot_configurations (
+            whatsapp_numbers (
+              display_name,
+              phone_number
+            )
+          )
+        `)
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
       if (error) throw error
@@ -111,7 +83,7 @@ export default function Agents() {
     } catch (err) {
       toast({ message: `Error al cargar agentes: ${err.message}`, type: 'error' })
     } finally {
-      setLoadingAgents(false)
+      setLoading(false)
     }
   }
 
@@ -130,77 +102,9 @@ export default function Agents() {
     }
   }
 
-  async function fetchNumbers() {
-    try {
-      const { data } = await supabase
-        .from('whatsapp_numbers')
-        .select('id, display_name, phone_number')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: true })
-      setNumbers(data || [])
-    } catch (err) {
-      console.error('Error fetching numbers:', err)
-    }
-  }
-
-  async function fetchConnections() {
-    try {
-      const { data } = await supabase
-        .from('ai_connections')
-        .select('id, nickname, provider')
-        .eq('user_id', user.id)
-        .eq('is_active', true)
-      setConnections(data || [])
-    } catch (err) {
-      console.error('Error fetching connections:', err)
-    }
-  }
-
-  async function loadBotConfig(numberId) {
-    setLoadingConfig(true)
-    try {
-      const { data, error } = await supabase
-        .from('bot_configurations')
-        .select('*')
-        .eq('number_id', numberId)
-        .maybeSingle()
-
-      if (error) throw error
-
-      if (data) {
-        setConfigForm({
-          connection_id: data.connection_id || '',
-          agent_id: data.agent_id || '',
-          trigger_mode: data.trigger_mode || 'all',
-          triggers: data.triggers || [],
-          handoff_triggers: data.handoff_triggers || ['humano', 'asesor', 'soporte'],
-          fallback_message: data.fallback_message || 'Lo siento, no pude procesar tu solicitud.',
-          respond_saved_contacts: data.respond_saved_contacts !== false,
-          unsaved_contacts_action: data.unsaved_contacts_action || 'respond',
-          inactivity_wait_minutes: data.inactivity_wait_minutes || 30
-        })
-      } else {
-        setConfigForm({
-          connection_id: '', agent_id: '', trigger_mode: 'all', triggers: [],
-          handoff_triggers: ['humano', 'asesor', 'soporte'],
-          fallback_message: 'Lo siento, no pude procesar tu solicitud.',
-          respond_saved_contacts: true, unsaved_contacts_action: 'respond',
-          inactivity_wait_minutes: 30
-        })
-      }
-    } catch (err) {
-      toast({ message: `Error al cargar configuración: ${err.message}`, type: 'error' })
-    } finally {
-      setLoadingConfig(false)
-    }
-  }
-
-  // ==========================================
-  // TAB 1: AGENT CRUD HANDLERS
-  // ==========================================
-  const handleEditAgent = (agent) => {
+  const handleEdit = (agent) => {
     setEditingAgent(agent)
-    setAgentForm({
+    setForm({
       name: agent.name || '',
       role_prompt: agent.role_prompt || '',
       model: agent.model || 'gpt-4o-mini',
@@ -211,17 +115,48 @@ export default function Agents() {
     setIsEditing(true)
   }
 
-  const handleAddNewAgent = () => {
+  const handleCreateNew = () => {
     setEditingAgent(null)
-    setAgentForm({
-      name: '', role_prompt: '', model: 'gpt-4o-mini', rules: [],
-      temperature: 0.7, max_tokens: 300
+    
+    // Choose a default model that matches their active providers if possible
+    let defaultModel = 'gpt-4o-mini'
+    if (activeProviders.length > 0) {
+      const firstProv = activeProviders[0]
+      if (PROVIDER_MODELS[firstProv] && PROVIDER_MODELS[firstProv].length > 0) {
+        defaultModel = PROVIDER_MODELS[firstProv][0].id
+      }
+    }
+
+    setForm({
+      name: '',
+      role_prompt: '',
+      model: defaultModel,
+      rules: [],
+      temperature: 0.7,
+      max_tokens: 300
     })
     setIsEditing(true)
   }
 
-  const toggleAgentRule = (ruleKey) => {
-    setAgentForm(prev => {
+  const handleDelete = async (agent) => {
+    if (!confirm(`¿Eliminar el agente "${agent.name}"? Esta acción no se puede deshacer y desvinculará los bots que lo utilicen.`)) return
+    
+    try {
+      const { error } = await supabase
+        .from('agents')
+        .delete()
+        .eq('id', agent.id)
+      
+      if (error) throw error
+      toast({ message: 'Agente eliminado correctamente', type: 'success' })
+      fetchAgents()
+    } catch (err) {
+      toast({ message: `Error al eliminar agente: ${err.message}`, type: 'error' })
+    }
+  }
+
+  const toggleRule = (ruleKey) => {
+    setForm(prev => {
       const currentRules = prev.rules || []
       const nextRules = currentRules.includes(ruleKey)
         ? currentRules.filter(r => r !== ruleKey)
@@ -230,19 +165,23 @@ export default function Agents() {
     })
   }
 
-  async function handleSaveAgent(e) {
+  const handleSave = async (e) => {
     e.preventDefault()
-    setSavingAgent(true)
+    if (!form.name.trim() || !form.role_prompt.trim()) {
+      toast({ message: 'Por favor, completa los campos requeridos.', type: 'warning' })
+      return
+    }
+
+    setSaving(true)
     try {
       const payload = {
         user_id: user.id,
-        name: agentForm.name,
-        role_prompt: agentForm.role_prompt,
-        model: agentForm.model,
-        rules: agentForm.rules,
-        temperature: parseFloat(agentForm.temperature),
-        max_tokens: parseInt(agentForm.max_tokens),
-        updated_at: new Date().toISOString()
+        name: form.name,
+        role_prompt: form.role_prompt,
+        model: form.model,
+        rules: form.rules,
+        temperature: parseFloat(form.temperature),
+        max_tokens: parseInt(form.max_tokens)
       }
 
       if (editingAgent) {
@@ -252,486 +191,321 @@ export default function Agents() {
           .update(payload)
           .eq('id', editingAgent.id)
         if (error) throw error
-        toast({ message: 'Agente actualizado correctamente', type: 'success' })
+        toast({ message: 'Agente actualizado correctamente.', type: 'success' })
       } else {
-        // Create
+        // Insert
         const { error } = await supabase
           .from('agents')
           .insert(payload)
         if (error) throw error
-        toast({ message: 'Agente creado correctamente', type: 'success' })
+        toast({ message: 'Nuevo Agente creado correctamente.', type: 'success' })
       }
-
       setIsEditing(false)
       fetchAgents()
     } catch (err) {
-      toast({ message: err.message, type: 'error' })
+      toast({ message: `Error al guardar agente: ${err.message}`, type: 'error' })
     } finally {
-      setSavingAgent(false)
+      setSaving(false)
     }
   }
 
-  async function handleDeleteAgent(id) {
-    if (!confirm('¿Estás seguro de que deseas eliminar este Agente de IA? Si está asignado a un teléfono, el bot podría dejar de responder.')) return
-    try {
-      const { error } = await supabase
-        .from('agents')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
-      fetchAgents()
-      toast({ message: 'Agente eliminado correctamente', type: 'success' })
-    } catch (err) {
-      toast({ message: err.message, type: 'error' })
+  // Helper to compile the list of selectable models
+  const getSelectableModels = () => {
+    if (activeProviders.length > 0) {
+      return activeProviders.flatMap(p => PROVIDER_MODELS[p] || [])
     }
-  }
-
-  // ==========================================
-  // TAB 2: ASSOCIATION HANDLERS
-  // ==========================================
-  const addTriggerWord = (e) => {
-    e.preventDefault()
-    const word = triggerInput.trim().toLowerCase()
-    if (!word) return
-    if (configForm.triggers.includes(word)) {
-      toast({ message: 'El disparador ya existe', type: 'warning' })
-      return
-    }
-    setConfigForm(prev => ({ ...prev, triggers: [...prev.triggers, word] }))
-    setTriggerInput('')
-  }
-
-  const removeTriggerWord = (word) => {
-    setConfigForm(prev => ({ ...prev, triggers: prev.triggers.filter(w => w !== word) }))
-  }
-
-  const addHandoffWord = (e) => {
-    e.preventDefault()
-    const word = handoffInput.trim().toLowerCase()
-    if (!word) return
-    if (configForm.handoff_triggers.includes(word)) {
-      toast({ message: 'La palabra de handoff ya existe', type: 'warning' })
-      return
-    }
-    setConfigForm(prev => ({ ...prev, handoff_triggers: [...prev.handoff_triggers, word] }))
-    setHandoffInput('')
-  }
-
-  const removeHandoffWord = (word) => {
-    setConfigForm(prev => ({ ...prev, handoff_triggers: prev.handoff_triggers.filter(w => w !== word) }))
-  }
-
-  async function handleSaveBotConfig(e) {
-    e.preventDefault()
-    if (!selectedNumber) return
-    setSavingConfig(true)
-    try {
-      const payload = {
-        number_id: selectedNumber,
-        connection_id: configForm.connection_id || null,
-        agent_id: configForm.agent_id || null,
-        trigger_mode: configForm.trigger_mode,
-        triggers: configForm.triggers,
-        handoff_triggers: configForm.handoff_triggers,
-        fallback_message: configForm.fallback_message,
-        respond_saved_contacts: configForm.respond_saved_contacts,
-        unsaved_contacts_action: configForm.unsaved_contacts_action,
-        inactivity_wait_minutes: parseInt(configForm.inactivity_wait_minutes) || 30,
-        updated_at: new Date().toISOString()
-      }
-
-      const { error } = await supabase
-        .from('bot_configurations')
-        .upsert(payload)
-
-      if (error) throw error
-      toast({ message: 'Asociación y configuración guardada', type: 'success' })
-    } catch (err) {
-      toast({ message: err.message, type: 'error' })
-    } finally {
-      setSavingConfig(false)
-    }
-  }
-
-  // Helper arrays for models select
-  const getModelsList = () => {
     return Object.values(PROVIDER_MODELS).flat()
   }
 
   return (
     <div className="page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Módulo de Agentes</h1>
-          <p className="page-subtitle">Diseña la personalidad de tu IA y asóciala a tus números de WhatsApp</p>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="auth-tabs nav-tabs-menu">
-        <button className={`auth-tab ${activeTab === 'profiles' ? 'active' : ''}`} onClick={() => { setActiveTab('profiles'); setIsEditing(false) }}>
-          Perfiles de Agente
-        </button>
-        <button className={`auth-tab ${activeTab === 'association' ? 'active' : ''}`} onClick={() => setActiveTab('association')}>
-          Asignación a Teléfonos
-        </button>
-      </div>
-
-      {/* TAB 1: PROFILES */}
-      {activeTab === 'profiles' && (
-        <div className="tab-content-area">
-          {!isEditing ? (
-            <div className="glass-card">
-              <div className="flex-row-header-action mb-4">
-                <div className="header-txt-block">
-                  <h2>Tus Agentes configurados</h2>
-                  <p>Agentes que definen cómo responde el LLM (temperatura, prompts y reglas).</p>
-                </div>
-                <button type="button" className="btn-primary" onClick={handleAddNewAgent}>
-                  <Plus size={16} /> Crear Agente
-                </button>
-              </div>
-
-              {loadingAgents ? (
-                <div className="loading-container"><Loader2 size={32} className="spin" /></div>
-              ) : agents.length === 0 ? (
-                <div className="empty-state-message py-5">No tienes agentes creados. Empieza creando tu primer agente.</div>
-              ) : (
-                <div className="grid-cards-container mt-3">
-                  {agents.map(agent => (
-                    <div key={agent.id} className="agent-item-card-box border-glass p-4 rounded-lg bg-card-glow relative">
-                      <div className="card-lbl-row mb-3 flex items-center justify-between">
-                        <h3 className="text-lg font-bold text-gray-200">{agent.name}</h3>
-                        <div className="flex gap-2">
-                          <button type="button" className="btn-icon" onClick={() => handleEditAgent(agent)}>
-                            <Edit size={14} />
-                          </button>
-                          <button type="button" className="btn-icon btn-danger" onClick={() => handleDeleteAgent(agent.id)}>
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-                      
-                      <div className="badge-details-list flex flex-wrap gap-2 mb-3">
-                        <span className="badge-pill-item-grey">{agent.model}</span>
-                        <span className="badge-pill-item-grey">Temp: {agent.temperature}</span>
-                        <span className="badge-pill-item-grey">Max Tokens: {agent.max_tokens}</span>
-                      </div>
-
-                      <p className="prompt-meta-preview-lbl text-xs text-gray-400 line-clamp-3 bg-black bg-opacity-20 p-2.5 rounded">
-                        {agent.role_prompt}
-                      </p>
-
-                      {agent.rules && agent.rules.length > 0 && (
-                        <div className="mt-3">
-                          <span className="text-xs text-gray-400 font-bold block mb-1">Reglas ({agent.rules.length}):</span>
-                          <div className="flex flex-wrap gap-1">
-                            {agent.rules.map(rk => (
-                              <span key={rk} className="rule-micro-badge text-[10px] bg-indigo-900 bg-opacity-30 border border-indigo-800 text-indigo-300 px-2 py-0.5 rounded">
-                                {AVAILABLE_RULES.find(r => r.key === rk)?.label || rk}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+      {isEditing ? (
+        // FORMULARIO DE EDICIÓN / DETALLES INLINE
+        <>
+          <div className="page-header" style={{ marginBottom: '16px' }}>
+            <div>
+              <button 
+                className="back-btn" 
+                onClick={() => setIsEditing(false)}
+                style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', color: 'var(--text-2)', cursor: 'pointer', fontSize: '0.85rem', marginBottom: '8px' }}
+              >
+                <ArrowLeft size={14} /> Volver a los Agentes
+              </button>
+              <h1 className="page-title">{editingAgent ? `Editar Agente: ${editingAgent.name}` : 'Crear Nuevo Agente'}</h1>
+              <p className="page-subtitle">Configura la personalidad y reglas de comportamiento de tu IA</p>
             </div>
-          ) : (
-            /* AGENT FORM (EDIT/NEW) */
-            <form onSubmit={handleSaveAgent} className="glass-card max-w-3xl mx-auto">
-              <div className="form-header-with-back flex items-center gap-3 mb-4">
-                <button type="button" className="btn-icon" onClick={() => setIsEditing(false)}>
-                  <X size={18} />
-                </button>
-                <h2>{editingAgent ? `Editar Agente: ${editingAgent.name}` : 'Crear Nuevo Agente de IA'}</h2>
-              </div>
+          </div>
 
+          <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            
+            {/* Identidad del Agente */}
+            <div className="glass-card settings-section" style={{ padding: '20px' }}>
+              <h2 className="section-title">Identidad del Agente</h2>
               <div className="form-group mb-3">
                 <label>Nombre del Agente</label>
                 <input
                   type="text"
-                  placeholder="ej: Agente de Soporte Técnico"
-                  value={agentForm.name}
-                  onChange={(e) => setForm(prev => ({ ...prev, name: e.target.value }))} // wait form is mapped to agentForm. Let's fix this in hook:
-                  onChange={(e) => setAgentForm(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="ej: Agente de Soporte Comercial, Bot de Reservas"
+                  value={form.name}
+                  onChange={e => setForm({ ...form, name: e.target.value })}
                   required
                 />
               </div>
-
-              <div className="form-group mb-3">
-                <label>Prompt del Sistema (Instrucciones de Comportamiento)</label>
+              <div className="form-group">
+                <label>Prompt del Sistema (System Prompt / Instrucciones de Rol)</label>
                 <textarea
                   rows={6}
-                  placeholder="Eres un agente de soporte especializado en ZonaWa. Debes ser amable, usar emoticonos y presentarte..."
-                  value={agentForm.role_prompt}
-                  onChange={(e) => setAgentForm(prev => ({ ...prev, role_prompt: e.target.value }))}
+                  placeholder="Eres un agente de ventas amable especializado en calzado deportivo. Debes saludar brevemente..."
+                  value={form.role_prompt}
+                  onChange={e => setForm({ ...form, role_prompt: e.target.value })}
                   required
                 />
+                <small style={{ color: 'var(--text-3)', fontSize: '0.72rem', display: 'block', marginTop: '4px' }}>
+                  💡 Este prompt define el rol y límites de la conversación. Sé lo más claro y específico posible sobre qué debe responder y qué no.
+                </small>
               </div>
+            </div>
 
-              <div className="form-row mb-3">
+            {/* Configuración de Modelo */}
+            <div className="glass-card settings-section" style={{ padding: '20px' }}>
+              <h2 className="section-title">Configuración del Modelo de IA</h2>
+              <div className="form-group">
+                <label>Modelo LLM</label>
+                <select
+                  value={form.model}
+                  onChange={e => setForm({ ...form, model: e.target.value })}
+                  style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--border)', color: 'var(--text-1)' }}
+                >
+                  {getSelectableModels().map(m => (
+                    <option key={m.id} value={m.id}>{m.label} ({m.id})</option>
+                  ))}
+                </select>
+                <small style={{ color: 'var(--text-3)', fontSize: '0.72rem', display: 'block', marginTop: '6px' }}>
+                  💡 Para ver modelos de otros proveedores, asegúrate de activar y guardar tus credenciales en el módulo de <strong>Conexiones IA</strong>.
+                </small>
+              </div>
+            </div>
+
+            {/* Reglas de Negocio */}
+            <div className="glass-card settings-section" style={{ padding: '20px' }}>
+              <h2 className="section-title">Reglas de Negocio Preconfiguradas</h2>
+              <p className="section-desc" style={{ fontSize: '0.78rem', color: 'var(--text-2)', marginBottom: '16px' }}>
+                Habilita las reglas preconfiguradas que se inyectarán de forma transparente en el prompt del sistema para controlar el formato de respuestas de la IA.
+              </p>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
+                {AVAILABLE_RULES.map(rule => {
+                  const isActive = form.rules?.includes(rule.key)
+                  return (
+                    <div 
+                      key={rule.key} 
+                      onClick={() => toggleRule(rule.key)}
+                      className={`rule-card-toggle ${isActive ? 'active' : ''}`}
+                      style={{
+                        background: isActive ? 'rgba(99, 102, 241, 0.05)' : 'rgba(255, 255, 255, 0.01)',
+                        border: isActive ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid var(--border-glass)',
+                        padding: '12px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        transition: 'all 0.2s ease'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong style={{ fontSize: '0.85rem', color: isActive ? 'var(--primary-light)' : 'var(--text-1)' }}>{rule.label}</strong>
+                        <div className={`toggle-switch ${isActive ? 'on' : ''}`} style={{ transform: 'scale(0.8)', pointerEvents: 'none' }}>
+                          <span className="toggle-knob" />
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-3)', lineHeight: '1.2' }}>{rule.desc}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Parámetros del Modelo */}
+            <div className="glass-card settings-section" style={{ padding: '20px' }}>
+              <h2 className="section-title">Parámetros del Modelo</h2>
+              <div className="form-row">
                 <div className="form-group">
-                  <label>Modelo LLM</label>
-                  <select
-                    value={agentForm.model}
-                    onChange={(e) => setAgentForm(prev => ({ ...prev, model: e.target.value }))}
-                  >
-                    {getModelsList().map(m => (
-                      <option key={m.id} value={m.id}>{m.label} ({m.id})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label>Temperatura ({agentForm.temperature})</label>
+                  <label>Temperatura: <strong>{form.temperature}</strong></label>
                   <input
                     type="range"
                     min="0"
-                    max="1.5"
+                    max="1.2"
                     step="0.1"
-                    value={agentForm.temperature}
-                    onChange={(e) => setAgentForm(prev => ({ ...prev, temperature: parseFloat(e.target.value) }))}
+                    value={form.temperature}
+                    onChange={e => setForm({ ...form, temperature: parseFloat(e.target.value) })}
+                    style={{ accentColor: 'var(--primary)', cursor: 'pointer' }}
                   />
-                  <small>Valores bajos: más consistente. Valores altos: más creativo.</small>
+                  <div className="range-labels"><span>Preciso</span><span>Creativo</span></div>
+                </div>
+                <div className="form-group">
+                  <label>Tokens Máximos</label>
+                  <input
+                    type="number"
+                    min="100"
+                    max="4000"
+                    value={form.max_tokens}
+                    onChange={e => setForm({ ...form, max_tokens: parseInt(e.target.value) || 300 })}
+                  />
+                  <small style={{ color: 'var(--text-3)', fontSize: '0.72rem', display: 'block', marginTop: '2px' }}>
+                    💡 Configuración recomendada: 300–500 tokens para respuestas breves en chat.
+                  </small>
                 </div>
               </div>
-
-              <div className="form-group mb-3">
-                <label>Tokens Máximos por Respuesta</label>
-                <input
-                  type="number"
-                  min="50"
-                  max="2000"
-                  value={agentForm.max_tokens}
-                  onChange={(e) => setAgentForm(prev => ({ ...prev, max_tokens: parseInt(e.target.value) || 300 }))}
-                  required
-                />
-              </div>
-
-              <div className="form-group mb-4">
-                <label>Reglas de Negocio Preestablecidas</label>
-                <div className="rules-checkbox-grid">
-                  {AVAILABLE_RULES.map(rule => {
-                    const isChecked = (agentForm.rules || []).includes(rule.key)
-                    return (
-                      <div key={rule.key} className={`rule-option-item-card ${isChecked ? 'active' : ''}`} onClick={() => toggleAgentRule(rule.key)}>
-                        <div className="rule-chk-box">
-                          <input type="checkbox" checked={isChecked} readOnly />
-                        </div>
-                        <div className="rule-txt">
-                          <strong>{rule.label}</strong>
-                          <p>{rule.desc}</p>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 mt-4 border-t border-glass pt-3">
-                <button type="button" className="btn-secondary" onClick={() => setIsEditing(false)}>Cancelar</button>
-                <button type="submit" className="btn-primary" disabled={savingAgent}>
-                  {savingAgent ? <><Loader2 size={16} className="spin mr-2" /> Guardando…</> : <><Save size={16} className="mr-2" /> Guardar Agente</>}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: ASSOCIATION */}
-      {activeTab === 'association' && (
-        <div className="tab-content-area">
-          <div className="glass-card">
-            <div className="card-header">
-              <Smartphone size={18} />
-              <h2>Configurar Respuestas de IA por Teléfono</h2>
-            </div>
-            
-            <p className="card-description mb-4">
-              Selecciona uno de tus teléfonos de WhatsApp conectados y configúrale su Agente de IA, la Conexión a la API y el comportamiento del bot en el chat.
-            </p>
-
-            <div className="form-group mb-4">
-              <label>Seleccionar Número de WhatsApp</label>
-              <select value={selectedNumber} onChange={(e) => setSelectedNumber(e.target.value)}>
-                <option value="">-- Elige un número de WhatsApp --</option>
-                {numbers.map(num => (
-                  <option key={num.id} value={num.id}>{num.display_name} ({num.phone_number})</option>
-                ))}
-              </select>
             </div>
 
-            {selectedNumber && (
-              <form onSubmit={handleSaveBotConfig} className="bot-config-active-form animate-fade-in border-t border-glass pt-4">
-                {loadingConfig ? (
-                  <div className="loading-container py-5"><Loader2 size={32} className="spin" /> Cargando configuración...</div>
-                ) : (
-                  <>
-                    <div className="grid-two-cols mb-4">
-                      {/* Connection and Agent Selection */}
-                      <div className="form-group">
-                        <label>Proveedor/Conexión de IA Activo</label>
-                        <select
-                          value={configForm.connection_id}
-                          onChange={(e) => setConfigForm(prev => ({ ...prev, connection_id: e.target.value }))}
-                          required
-                        >
-                          <option value="">-- Selecciona Conexión IA --</option>
-                          {connections.map(conn => (
-                            <option key={conn.id} value={conn.id}>{conn.nickname} ({conn.provider})</option>
-                          ))}
-                        </select>
-                      </div>
+            {/* Botones de Guardar / Cancelar */}
+            <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
+              <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={saving}>
+                {saving ? <><Loader2 size={16} className="spin" /> Guardando…</> : <><Save size={16} /> Guardar Agente</>}
+              </button>
+              <button type="button" className="btn-outline" style={{ flex: 1 }} onClick={() => setIsEditing(false)}>
+                Cancelar
+              </button>
+            </div>
 
-                      <div className="form-group">
-                        <label>Perfil del Agente de IA</label>
-                        <select
-                          value={configForm.agent_id}
-                          onChange={(e) => setConfigForm(prev => ({ ...prev, agent_id: e.target.value }))}
-                          required
-                        >
-                          <option value="">-- Selecciona Agente --</option>
-                          {agents.map(agent => (
-                            <option key={agent.id} value={agent.id}>{agent.name} ({agent.model})</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid-two-cols mb-4">
-                      {/* Inactivity Wait and Trigger Mode */}
-                      <div className="form-group">
-                        <label>Tiempo de espera para reactivar bot (Minutos)</label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="1440"
-                          value={configForm.inactivity_wait_minutes}
-                          onChange={(e) => setConfigForm(prev => ({ ...prev, inactivity_wait_minutes: parseInt(e.target.value) || 30 }))}
-                          required
-                        />
-                        <small>Minutos transcurridos sin mensajes para que el bot vuelva a responder de forma automática tras el silencio de un agente humano.</small>
-                      </div>
-
-                      <div className="form-group">
-                        <label>Modo de Disparador del Bot (Trigger Mode)</label>
-                        <select
-                          value={configForm.trigger_mode}
-                          onChange={(e) => setConfigForm(prev => ({ ...prev, trigger_mode: e.target.value }))}
-                          required
-                        >
-                          <option value="all">Responder a todos los mensajes (Siempre activo)</option>
-                          <option value="keyword">Responder solo con palabras clave (Keywords)</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Conditional Triggers List for Keyword Mode */}
-                    {configForm.trigger_mode === 'keyword' && (
-                      <div className="form-group mb-4 bg-black bg-opacity-20 p-4 rounded-lg">
-                        <label>Palabras clave para disparar el bot (Trigger Keywords)</label>
-                        <div className="form-inline-row mt-1">
-                          <input
-                            type="text"
-                            placeholder="ej: cotizar, precio, informacion"
-                            value={triggerInput}
-                            onChange={(e) => setTriggerInput(e.target.value)}
-                            id="trigger-input-val"
-                          />
-                          <button type="button" className="btn-secondary" onClick={addTriggerWord}>Agregar</button>
-                        </div>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {configForm.triggers.length === 0 ? (
-                            <span className="text-xs text-gray-500">Agrega palabras clave. El bot se activará únicamente si el usuario escribe alguna de estas.</span>
-                          ) : (
-                            configForm.triggers.map(word => (
-                              <span key={word} className="badge-pill-item-grey flex items-center gap-1.5 bg-indigo-900 bg-opacity-40 text-indigo-300">
-                                {word}
-                                <X size={12} className="cursor-pointer text-gray-400 hover:text-red-400" onClick={() => removeTriggerWord(word)} />
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid-two-cols mb-4">
-                      {/* Handoff triggers */}
-                      <div className="form-group">
-                        <label>Disparadores de Silencio / Handoff a Humano</label>
-                        <div className="form-inline-row mt-1">
-                          <input
-                            type="text"
-                            placeholder="ej: humano, asesor, ayuda"
-                            value={handoffInput}
-                            onChange={(e) => setHandoffInput(e.target.value)}
-                            id="handoff-input-val"
-                          />
-                          <button type="button" className="btn-secondary" onClick={addHandoffWord}>Agregar</button>
-                        </div>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {configForm.handoff_triggers.map(word => (
-                            <span key={word} className="badge-pill-item-grey flex items-center gap-1.5 bg-red-950 bg-opacity-40 text-red-300">
-                              {word}
-                              <X size={12} className="cursor-pointer text-gray-400 hover:text-red-400" onClick={() => removeHandoffWord(word)} />
-                            </span>
-                          ))}
-                        </div>
-                        <small>Palabras clave que al ser escritas por el cliente silenciarán al bot para que un agente tome el chat manualmente.</small>
-                      </div>
-
-                      {/* Contact lists behaviors */}
-                      <div className="form-group flex flex-col justify-between">
-                        <div className="form-group mb-3">
-                          <label className="checkbox-label-item">
-                            <input
-                              type="checkbox"
-                              checked={configForm.respond_saved_contacts}
-                              onChange={(e) => setConfigForm(prev => ({ ...prev, respond_saved_contacts: e.target.checked }))}
-                            />
-                            <span>Responder a contactos guardados en la agenda</span>
-                          </label>
-                        </div>
-
-                        <div className="form-group">
-                          <label>Acción para contactos no guardados (Desconocidos)</label>
-                          <select
-                            value={configForm.unsaved_contacts_action}
-                            onChange={(e) => setConfigForm(prev => ({ ...prev, unsaved_contacts_action: e.target.value }))}
-                          >
-                            <option value="respond">Responder con la IA normalmente</option>
-                            <option value="ignore">Ignorar / No responder (mantener en silencio)</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="form-group mb-4">
-                      <label>Mensaje de Fallback (Error de Respuesta)</label>
-                      <input
-                        type="text"
-                        placeholder="ej: Lo siento, no he podido procesar tu solicitud. Por favor intenta más tarde."
-                        value={configForm.fallback_message}
-                        onChange={(e) => setConfigForm(prev => ({ ...prev, fallback_message: e.target.value }))}
-                        required
-                      />
-                      <small>Mensaje automático que se enviará en caso de que ocurra una falla con la API del proveedor de IA.</small>
-                    </div>
-
-                    <div className="flex justify-end gap-3 mt-4 border-t border-glass pt-3">
-                      <button type="submit" className="btn-primary" disabled={savingConfig}>
-                        {savingConfig ? <><Loader2 size={16} className="spin mr-2" /> Guardando…</> : <><Save size={16} className="mr-2" /> Guardar Configuración</>}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </form>
-            )}
+          </form>
+        </>
+      ) : (
+        // VISTA PRINCIPAL: LISTADO DE AGENTES
+        <>
+          <div className="page-header">
+            <div>
+              <h1 className="page-title">Agentes</h1>
+              <p className="page-subtitle">Crea y administra perfiles de respuesta de IA reutilizables para tus números de WhatsApp</p>
+            </div>
+            <button className="btn-primary" onClick={handleCreateNew}>
+              <Plus size={18} /> Crear Agente
+            </button>
           </div>
-        </div>
+
+          {loading ? (
+            <div className="loading-state"><Loader2 size={32} className="spin" /></div>
+          ) : agents.length === 0 ? (
+            <div className="empty-page">
+              <Bot size={56} style={{ color: 'var(--warning)', opacity: 0.6 }} />
+              <h2>No hay agentes configurados</h2>
+              <p>Crea tu primer agente de IA para personalizar la personalidad de respuesta de tus bots.</p>
+              <button className="btn-primary" onClick={handleCreateNew}>
+                <Plus size={18} /> Crear Agente
+              </button>
+            </div>
+          ) : (
+            <div className="numbers-grid">
+              {agents.map(agent => {
+                // Check if agent is associated with a WhatsApp number
+                const isAssociated = agent.bot_configurations && agent.bot_configurations.length > 0;
+                
+                return (
+                  <div key={agent.id} className="number-card glass-card animate-fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '14px', justifyContent: 'space-between' }}>
+                    
+                    {/* Cabecera de la tarjeta */}
+                    <div style={{ display: 'flex', justifySpace: 'between', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <div>
+                        <h3 className="number-name" style={{ fontSize: '1.05rem', fontWeight: '700', color: 'var(--text-1)' }}>{agent.name}</h3>
+                        <span className="provider-badge" style={{ fontSize: '0.68rem', background: 'rgba(255,255,255,0.05)', color: 'var(--text-2)', padding: '2px 6px', borderRadius: '4px', marginTop: '4px', display: 'inline-block' }}>
+                          Modelo: {agent.model}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button className="icon-btn" onClick={() => handleEdit(agent)}>
+                          <Edit size={16} />
+                        </button>
+                        <button className="icon-btn danger" onClick={() => handleDelete(agent)}>
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Teléfono Asociado Visualizador */}
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      background: isAssociated ? 'rgba(16, 185, 129, 0.05)' : 'rgba(239, 68, 68, 0.05)',
+                      border: isAssociated ? '1px solid rgba(16, 185, 129, 0.15)' : '1px solid rgba(239, 68, 68, 0.15)',
+                      padding: '8px 12px',
+                      borderRadius: '6px',
+                      fontSize: '0.78rem'
+                    }}>
+                      <Smartphone size={14} className={isAssociated ? 'text-success' : 'text-danger'} />
+                      <div style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {isAssociated ? (
+                          <>
+                            <span style={{ color: 'var(--text-2)' }}>Activo en: </span>
+                            <strong style={{ color: 'var(--text-1)' }}>
+                              {agent.bot_configurations.map(config => config.whatsapp_numbers?.display_name || 'Desconocido').join(', ')}
+                            </strong>
+                          </>
+                        ) : (
+                          <span style={{ color: 'var(--text-3)', fontStyle: 'italic' }}>Sin número asociado (Inactivo)</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Prompt Resumen */}
+                    <div style={{ flex: '1 0 auto' }}>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-3)', fontWeight: '600', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>
+                        System Prompt
+                      </span>
+                      <p style={{
+                        fontSize: '0.8rem',
+                        color: 'var(--text-2)',
+                        margin: 0,
+                        lineHeight: '1.4',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 3,
+                        WebkitBoxOrient: 'vertical',
+                        lineClamp: 3,
+                        overflow: 'hidden',
+                        height: '3.6em' // fixes height for alignment
+                      }}>
+                        {agent.role_prompt}
+                      </p>
+                    </div>
+
+                    {/* Parámetros */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(0,0,0,0.15)', padding: '8px 12px', borderRadius: '6px', fontSize: '0.75rem', border: '1px solid rgba(255,255,255,0.02)' }}>
+                      <div>
+                        <span style={{ color: 'var(--text-3)' }}>Temp:</span> <strong style={{ color: 'var(--text-1)' }}>{agent.temperature}</strong>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-3)' }}>Max Tokens:</span> <strong style={{ color: 'var(--text-1)' }}>{agent.max_tokens}</strong>
+                      </div>
+                    </div>
+
+                    {/* Reglas Activas */}
+                    <div>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-3)', fontWeight: '600', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+                        Reglas Activas ({agent.rules?.length || 0})
+                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                        {agent.rules?.length > 0 ? (
+                          agent.rules.map(rk => {
+                            const r = AVAILABLE_RULES.find(rule => rule.key === rk)
+                            return (
+                              <span key={rk} className="tag tag-primary" style={{ fontSize: '0.62rem', padding: '2px 6px' }}>
+                                {r?.label || rk}
+                              </span>
+                            )
+                          })
+                        ) : (
+                          <span style={{ fontSize: '0.72rem', color: 'var(--text-3)', fontStyle: 'italic' }}>Sin reglas activas</span>
+                        )}
+                      </div>
+                    </div>
+
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

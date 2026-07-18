@@ -122,10 +122,10 @@ La tabla `conversations` tiene una columna `status` que puede ser:
 
 ---
 
-## 6. Unificación de Agentes de IA
+## 6. Unificación de Estilo de IA
 
-Para evitar confusión en el sistema, las nociones de **Rol del Agente**, **System Prompt** e **Identidad** se unifican bajo el concepto de **Agentes de IA**.
-El Agente de IA define:
+Para evitar confusión en el sistema, las nociones de **Rol del Agente**, **System Prompt** e **Identidad** se unifican bajo el concepto de **Estilo de IA**.
+El Estilo de IA define:
 - El prompt de comportamiento principal (`role_prompt`).
 - El modelo del LLM a utilizar.
 - Las reglas de negocio adicionales (ej: respuestas de máximo 3 líneas).
