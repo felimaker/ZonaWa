@@ -31,8 +31,10 @@ El frontend se organiza siguiendo una estructura modular basada en **features (c
 │   ├── /connections         # Panel de credenciales de IA
 │   │   ├── ConnectionForm.jsx
 │   │   └── ConnectionList.jsx
-│   ├── /settings            # Configuración de agentes y prompts
-│   │   └── AgentConfigForm.jsx
+│   ├── /agents              # Panel de Agentes de IA y Asociación a números
+│   │   ├── AgentForm.jsx
+│   │   └── AgentList.jsx
+│   ├── /settings            # Configuraciones generales de la aplicación
 │   └── /profile             # Perfil personal y configuración de cuenta
 │       └── ProfileForm.jsx
 ├── /lib                     # Clientes de servicios externos y utilidades

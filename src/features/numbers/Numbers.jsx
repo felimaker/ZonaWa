@@ -8,7 +8,7 @@ import Modal from '../../components/Modal'
 import {
   Plus, Smartphone, Wifi, WifiOff, QrCode, Trash2, Loader2, RefreshCw,
   AlertCircle, Save, ArrowLeft, ArrowRight, Sparkles, Sliders, User, Tag,
-  Lock, Settings, Key, Check, X, Activity, Send
+  Lock, Settings, Key, Check, X, Activity, Send, Bot
 } from 'lucide-react'
 
 const STATUS_CONFIG = {
@@ -599,7 +599,7 @@ export default function Numbers() {
         .eq('number_id', personalityNumber.id)
       if (botUpdErr) throw botUpdErr
 
-      toast({ message: 'Estilo IA guardado correctamente.', type: 'success' })
+      toast({ message: 'Configuración del Agente guardada correctamente.', type: 'success' })
       setPersonalityModal(false)
       fetchNumbers()
     } catch (err) {
@@ -951,7 +951,7 @@ export default function Numbers() {
       toast({ message: 'Completa la identidad y prompt del agente', type: 'warning' }); return
     }
     if (!selectedOnboardingAgentId) {
-      toast({ message: 'Por favor, selecciona o crea un Estilo IA', type: 'warning' }); return
+      toast({ message: 'Por favor, selecciona o crea un Agente de IA', type: 'warning' }); return
     }
 
     setSavingOnboarding(true)
@@ -1280,7 +1280,7 @@ export default function Numbers() {
             >
               <ArrowLeft size={14} /> Volver a los Números
             </button>
-            <h1 className="page-title">Estilo IA - {personalityNumber?.display_name || ''}</h1>
+            <h1 className="page-title">Agente de IA - {personalityNumber?.display_name || ''}</h1>
             <p className="page-subtitle">Configura las reglas de comportamiento, modelo y parámetros para este número</p>
           </div>
         </div>
@@ -1292,14 +1292,14 @@ export default function Numbers() {
 
             {/* Selección de Plantilla Guardada */}
             <div className="glass-card settings-section" style={{ padding: '20px' }}>
-              <h2 className="section-title">Perfil / Plantilla de Estilo IA</h2>
+              <h2 className="section-title">Perfil / Plantilla de Agente de IA</h2>
               <div className="form-group">
                 <select
                   value={selectedAgentId}
                   onChange={e => handleSelectAgentTemplate(e.target.value)}
                   style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--border)', color: 'var(--text-1)' }}
                 >
-                  <option value="new">-- Crear Nuevo Estilo / Agente --</option>
+                  <option value="new">-- Crear Nuevo Agente --</option>
                   {savedAgents.map(agent => (
                     <option key={agent.id} value={agent.id}>{agent.name}</option>
                   ))}
@@ -1446,7 +1446,7 @@ export default function Numbers() {
                   style={{ cursor: 'pointer', width: '16px', height: '16px' }}
                 />
                 <label htmlFor="chk-save-as-new" style={{ fontSize: '0.85rem', color: 'var(--text-1)', cursor: 'pointer', margin: 0 }}>
-                  Guardar como una nueva plantilla de Estilo IA (no sobrescribir la original)
+                  Guardar como un nuevo Agente de IA (no sobrescribir la original)
                 </label>
               </div>
             )}
@@ -1454,7 +1454,7 @@ export default function Numbers() {
             {/* Botones de Acción */}
             <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
               <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={savingPersonality}>
-                {savingPersonality ? <><Loader2 size={16} className="spin" /> Guardando…</> : <><Save size={16} /> Guardar Configuración de Estilo</>}
+                {savingPersonality ? <><Loader2 size={16} className="spin" /> Guardando…</> : <><Save size={16} /> Guardar Configuración de Agente</>}
               </button>
               <button type="button" className="btn-outline" style={{ flex: 1 }} onClick={() => setPersonalityModal(false)}>
                 Cancelar
@@ -1607,9 +1607,9 @@ export default function Numbers() {
                         </button>
                       )}
 
-                      {/* Botón de Estilo de IA, visible siempre que esté configurado */}
+                      {/* Botón de Agente de IA, visible siempre que esté configurado */}
                       <button className="btn-outline btn-sm" style={{ marginLeft: '6px' }} onClick={() => openPersonalityModal(number)}>
-                        <Sparkles size={13} style={{ color: 'var(--warning)' }} /> Estilo IA
+                        <Bot size={13} style={{ color: 'var(--warning)' }} /> Agente
                       </button>
                     </>
                   )}
@@ -1930,9 +1930,9 @@ export default function Numbers() {
           <div className="wizard-content" style={{ maxHeight: '60vh', overflowY: 'auto', paddingRight: '4px' }}>
             <form onSubmit={handleOnboardingComplete} className="modal-form" style={{ gap: '16px' }}>
 
-              {/* Selección de Estilo IA */}
+              {/* Selección de Agente de IA */}
               <div style={{ padding: '12px', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border)', borderRadius: '8px' }}>
-                <h4 style={{ margin: '0 0 8px 0', fontSize: '0.85rem', fontWeight: '600', color: 'var(--text-1)' }}>Estilo IA (Plantilla del Agente)</h4>
+                <h4 style={{ margin: '0 0 8px 0', fontSize: '0.85rem', fontWeight: '600', color: 'var(--text-1)' }}>Agente de IA (Plantilla de Personalidad)</h4>
                 <div className="form-group">
                   <label>Seleccionar Estilo</label>
                   <select
@@ -1967,8 +1967,8 @@ export default function Numbers() {
                     }}
                     required
                   >
-                    <option value="">-- Selecciona un Estilo IA --</option>
-                    <option value="new">+ Crear Nuevo Estilo IA (Canónico)</option>
+                    <option value="">-- Selecciona un Agente de IA --</option>
+                    <option value="new">+ Crear Nuevo Agente (Canónico)</option>
                     {savedAgents.map(agent => (
                       <option key={agent.id} value={agent.id}>{agent.name}</option>
                     ))}

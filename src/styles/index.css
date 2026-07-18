@@ -1927,5 +1927,163 @@ input[type="range"] { padding: 0; border: none; background: transparent; accent-
   line-height: 1.4;
 }
 
+/* ============================================================
+   GENERAL SETTINGS & TELEMETRY STYLES
+   ============================================================ */
+.system-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.status-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-glass);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+}
+.status-lbl-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--text-1);
+}
+.status-badge-val {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-2);
+}
+.status-badge-val.connected, .status-badge-val.active {
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.15);
+  color: var(--success);
+}
+.status-badge-val.checking {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.15);
+  color: var(--warning);
+}
+.status-badge-val.failed {
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.15);
+  color: var(--danger);
+}
+
+.system-limits-summary {
+  display: flex;
+  flex-direction: column;
+}
+.limit-progress-item {
+  display: flex;
+  flex-direction: column;
+}
+.limit-lbl-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--text-1);
+  margin-bottom: 6px;
+}
+.progress-bar-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 3px;
+}
+.progress-bar-fill.success {
+  background: var(--success);
+}
+
+.env-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+.env-detail-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-glass);
+  padding: 16px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.env-detail-card .lbl {
+  font-size: 0.75rem;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.env-detail-card code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.85rem;
+  color: var(--text-1);
+  word-break: break-all;
+}
+
+/* ============================================================
+   AGENTS MODULE STYLES (CRUD & RULES GRID)
+   ============================================================ */
+.rules-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.rule-option-item-card {
+  display: flex;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-glass);
+  padding: 14px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--duration) var(--ease);
+}
+.rule-option-item-card:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-hover);
+}
+.rule-option-item-card.active {
+  background: rgba(99, 102, 241, 0.04);
+  border-color: rgba(99, 102, 241, 0.3);
+}
+.rule-chk-box {
+  margin-top: 2px;
+}
+.rule-txt strong {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-1);
+  margin-bottom: 2px;
+}
+.rule-txt p {
+  font-size: 0.75rem;
+  color: var(--text-2);
+  line-height: 1.35;
+  margin: 0;
+}
+.grid-two-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 640px) {
+  .grid-two-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 

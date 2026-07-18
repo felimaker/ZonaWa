@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/numbers', icon: Smartphone, label: 'Números' },
   { to: '/connections', icon: Plug, label: 'Conexiones IA' },
-  { to: '/styles', icon: Sparkles, label: 'Estilos IA' },
+  { to: '/agents', icon: Bot, label: 'Agentes' },
   { to: '/chats', icon: MessageSquare, label: 'Chats' },
   { to: '/consumption', icon: BarChart3, label: 'Consumo' },
   { to: '/settings/crm', icon: Globe, label: 'CRM Link' },

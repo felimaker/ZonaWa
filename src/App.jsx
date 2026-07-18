@@ -8,11 +8,11 @@ import LandingPage from './features/landing/LandingPage'
 import Dashboard from './features/dashboard/Dashboard'
 import Numbers from './features/numbers/Numbers'
 import Connections from './features/connections/Connections'
-import AgentSettings from './features/settings/AgentSettings'
+import GeneralSettings from './features/settings/GeneralSettings'
 import CrmIntegration from './features/settings/CrmIntegration'
 import Chats from './features/chats/Chats'
 import Profile from './features/profile/Profile'
-import Styles from './features/styles/Styles'
+import Agents from './features/agents/Agents'
 import Consumption from './features/consumption/Consumption'
 import Help from './features/help/Help'
 
@@ -39,14 +39,14 @@ export default function App() {
                 <Layout><Connections /></Layout>
               </PrivateRoute>
             } />
-            <Route path="/styles" element={
+            <Route path="/agents" element={
               <PrivateRoute>
-                <Layout><Styles /></Layout>
+                <Layout><Agents /></Layout>
               </PrivateRoute>
             } />
             <Route path="/settings" element={
               <PrivateRoute>
-                <Layout><AgentSettings /></Layout>
+                <Layout><GeneralSettings /></Layout>
               </PrivateRoute>
             } />
             <Route path="/settings/crm" element={
