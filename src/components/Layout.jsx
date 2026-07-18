@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   LayoutDashboard, Smartphone, Plug, Settings, User,
   MessageSquare, LogOut, Bot, ChevronLeft, ChevronRight, Menu, Sparkles,
-  BarChart3, HelpCircle
+  BarChart3, HelpCircle, Globe
 } from 'lucide-react'
 
 const NAV_ITEMS = [
@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { to: '/styles', icon: Sparkles, label: 'Estilos IA' },
   { to: '/chats', icon: MessageSquare, label: 'Chats' },
   { to: '/consumption', icon: BarChart3, label: 'Consumo' },
+  { to: '/settings/crm', icon: Globe, label: 'CRM Link' },
   { to: '/help', icon: HelpCircle, label: 'Ayuda' },
   { to: '/settings', icon: Settings, label: 'Configuración' },
   { to: '/profile', icon: User, label: 'Perfil' },

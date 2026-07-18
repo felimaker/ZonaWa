@@ -291,7 +291,23 @@ create policy "Propietario de Logs de Consumo" on public.usage_logs
 
 create policy "Propietario de Logs de Auditoría" on public.audit_logs
   for all using (auth.uid() = user_id);
+
+-- CRM Integration Tables Policies
+create policy "Propietario de API Keys de CRM" on public.crm_api_keys
+  for all using (auth.uid() = user_id);
+
+create policy "Propietario de Webhooks de CRM" on public.crm_webhooks
+  for all using (auth.uid() = user_id);
 ```
+
+## 4. Estructura de Tablas de Integración CRM
+
+### A. Tabla `public.crm_api_keys`
+Almacena los tokens/API Keys que permiten a los CRM externos autenticarse contra la API de ZonaWa de forma aislada.
+
+### B. Tabla `public.crm_webhooks`
+Almacena las suscripciones de webhooks (URLs externas) registradas por el usuario para recibir eventos de chat en tiempo real.
+
 
 ## Requirements
 ### Requirement: Aislamiento estricto de Datos con RLS y Triggers

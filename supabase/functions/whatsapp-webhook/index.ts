@@ -821,6 +821,84 @@ function getModelRates(provider: string, model: string) {
   return { costPerPrompt, costPerCompletion };
 }
 
+async function signWebhookPayload(payloadStr: string, secret: string): Promise<string> {
+  const encoder = new TextEncoder()
+  const keyBuf = encoder.encode(secret)
+  const valBuf = encoder.encode(payloadStr)
+  const key = await crypto.subtle.importKey(
+    "raw",
+    keyBuf,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  )
+  const sigBuf = await crypto.subtle.sign("HMAC", key, valBuf)
+  const sigArray = Array.from(new Uint8Array(sigBuf))
+  return sigArray.map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+async function dispatchCrmWebhook(supabase: any, conversationId: string, message: any) {
+  try {
+    const { data: conv, error: convErr } = await supabase
+      .from('conversations')
+      .select('customer_phone, customer_name, whatsapp_numbers(id, user_id)')
+      .eq('id', conversationId)
+      .maybeSingle()
+
+    if (convErr || !conv) return
+
+    const numberInfo = conv.whatsapp_numbers as any
+    if (!numberInfo) return
+
+    const userId = numberInfo.user_id
+    const numberId = numberInfo.id
+
+    const event = message.sender === 'customer' ? 'message.received' : 'message.sent'
+
+    const { data: webhooks } = await supabase
+      .from('crm_webhooks')
+      .select('url, secret, events')
+      .eq('user_id', userId)
+      .eq('is_active', true)
+
+    if (!webhooks || webhooks.length === 0) return
+
+    for (const webhook of webhooks) {
+      if (webhook.events.includes(event)) {
+        const payload = {
+          event,
+          timestamp: new Date().toISOString(),
+          data: {
+            message_id: message.id,
+            whatsapp_number_id: numberId,
+            customer_phone: conv.customer_phone,
+            customer_name: conv.customer_name,
+            sender: message.sender,
+            text: message.content
+          }
+        }
+
+        const payloadStr = JSON.stringify(payload)
+        const signature = await signWebhookPayload(payloadStr, webhook.secret)
+
+        console.log(`[CRM Webhook] Despachando evento "${event}" a: ${webhook.url}`)
+        fetch(webhook.url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-ZonaWa-Signature': signature
+          },
+          body: payloadStr
+        }).catch(err => {
+          console.error(`[CRM Webhook] Error llamando webhook ${webhook.url}:`, err)
+        })
+      }
+    }
+  } catch (err) {
+    console.error('[CRM Webhook] Excepción en despacho:', err)
+  }
+}
+
 async function insertMessageToDb(supabase: any, conversationId: string, messageId: string | null, sender: string, content: string) {
   const insertPayload: any = {
     conversation_id: conversationId,
@@ -844,6 +922,10 @@ async function insertMessageToDb(supabase: any, conversationId: string, messageI
     console.error('[ERROR] Insertando mensaje en BD Supabase:', error)
     return null
   }
+
+  // Despachar eventos de webhook para CRM de manera asíncrona
+  dispatchCrmWebhook(supabase, conversationId, data).then(() => {})
+
   return data
 }
 

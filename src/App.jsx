@@ -9,6 +9,7 @@ import Dashboard from './features/dashboard/Dashboard'
 import Numbers from './features/numbers/Numbers'
 import Connections from './features/connections/Connections'
 import AgentSettings from './features/settings/AgentSettings'
+import CrmIntegration from './features/settings/CrmIntegration'
 import Chats from './features/chats/Chats'
 import Profile from './features/profile/Profile'
 import Styles from './features/styles/Styles'
@@ -46,6 +47,11 @@ export default function App() {
             <Route path="/settings" element={
               <PrivateRoute>
                 <Layout><AgentSettings /></Layout>
+              </PrivateRoute>
+            } />
+            <Route path="/settings/crm" element={
+              <PrivateRoute>
+                <Layout><CrmIntegration /></Layout>
               </PrivateRoute>
             } />
             <Route path="/chats" element={
