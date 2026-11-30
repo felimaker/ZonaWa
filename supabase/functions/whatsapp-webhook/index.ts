@@ -20,12 +20,7 @@ serve(async (req) => {
     const EVOLUTION_API_TOKEN = Deno.env.get('EVOLUTION_API_TOKEN')
 
     const payload = await req.json()
-    console.log("=========================================")
-    console.log("⚡ WEBHOOK RECIBIDO ⚡")
-    console.log("Evento:", payload.event)
-    console.log("Instancia (session_name):", payload.instance)
-    console.log("Datos:", JSON.stringify(payload.data, null, 2))
-    console.log("=========================================")
+    console.log(`[WEBHOOK] Evento: ${payload.event} | Instancia: ${payload.instance}`)
 
     const { event, data } = payload
     const instance = payload.instance || payload.instanceName || payload.instance_name
@@ -326,6 +321,51 @@ serve(async (req) => {
           return new Response(JSON.stringify({ success: true, bot_enabled: false }), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
           })
+        }
+
+        // E. Validar que el plan o prueba gratuita de 7 días siga vigente y la cuenta no esté suspendida
+        const { data: planLim } = await supabase.rpc('get_user_plan_limits', { p_user_id: numData.user_id }).maybeSingle()
+        if (planLim?.suspended || planLim?.is_expired) {
+          await insertAuditLog(
+            supabase,
+            numData.user_id,
+            numData.id,
+            'PLAN_EXPIRED',
+            planLim.suspended ? 'Cuenta suspendida.' : 'Prueba gratuita de 7 días o plan expirado.'
+          )
+          return new Response(JSON.stringify({ success: true, plan_expired: true }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          })
+        }
+
+        // E2. Consumir créditos WaCoin según configuración de app_settings
+        const { data: appCfg } = await supabase
+          .from('app_settings')
+          .select('wacoin_cost_per_message, require_wacoins_for_bot')
+          .eq('id', 1)
+          .maybeSingle()
+        const costPerMsg = Math.max(0, appCfg?.wacoin_cost_per_message ?? 1)
+        if (costPerMsg > 0) {
+          const { data: coinRes } = await supabase
+            .rpc('consume_wacoins', {
+              p_user_id: numData.user_id,
+              p_amount: costPerMsg,
+              p_description: `Respuesta IA a ${customerPhone}`,
+            })
+            .maybeSingle()
+
+          if (coinRes && !coinRes.ok) {
+            await insertAuditLog(
+              supabase,
+              numData.user_id,
+              numData.id,
+              'NO_WACOINS',
+              'Saldo insuficiente de WaCoins para procesar respuesta IA.'
+            )
+            return new Response(JSON.stringify({ success: true, no_wacoins: true }), {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            })
+          }
         }
 
         // F. Obtener la configuración del bot para este número (cargado anticipadamente)

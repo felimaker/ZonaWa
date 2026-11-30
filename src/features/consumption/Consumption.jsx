@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { useAuth } from '../../contexts/AuthContext'
+import { useEffect, useState, useCallback } from 'react'
+import { useAuth } from '../../contexts/useAuthContext'
 import { supabase } from '../../lib/supabase'
 import MetricCard from '../../components/MetricCard'
-import { useToast } from '../../components/Toast'
+import { useToast } from '../../components/useToastContext'
 import Modal from '../../components/Modal'
 import {
   DollarSign, Coins, MessageSquare, Info, TrendingDown,
@@ -46,7 +46,7 @@ export default function Consumption() {
   const [searchText, setSearchText] = useState('')
   const [modelFilter, setModelFilter] = useState('all')
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!user) return
     try {
       // 1. Fetch usage logs
@@ -84,13 +84,13 @@ export default function Consumption() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [user, toast])
 
   // Realtime subscription
   useEffect(() => {
     if (!user) return
 
-    fetchData()
+    const timer = setTimeout(() => { fetchData() }, 0)
 
     // Realtime channel for usage_logs inserts
     const channelUsage = supabase
@@ -120,10 +120,11 @@ export default function Consumption() {
       .subscribe()
 
     return () => {
+      clearTimeout(timer)
       supabase.removeChannel(channelUsage)
       supabase.removeChannel(channelNumbers)
     }
-  }, [user])
+  }, [user, fetchData, toast])
 
   // Filter logs by selected provider if not 'all'
   const filteredLogs = selectedProvider === 'all'
@@ -235,7 +236,9 @@ export default function Consumption() {
           rawText = parsed[0]?.content || '';
         }
       }
-    } catch (e) {}
+    } catch {
+      // Ignore non-JSON prompt payloads
+    }
     return rawText.length > 50 ? rawText.slice(0, 50) + '...' : rawText;
   }
 
@@ -284,7 +287,9 @@ export default function Consumption() {
           </div>
         );
       }
-    } catch (e) {}
+    } catch {
+      // Ignore non-JSON prompt payloads
+    }
     return <div style={{ whiteSpace: 'pre-wrap' }}>{promptJson}</div>;
   }
 
@@ -718,7 +723,7 @@ export default function Consumption() {
             <div className="recommendation-body">
               <h4>Prompts de Rol Claros y Directos</h4>
               <p>
-                Mantén las instrucciones de tus "Estilos IA" precisas y evita repetir pautas innecesarias. Un prompt de sistema corto e instructivo reduce drásticamente los tokens acumulados de entrada (Prompt Tokens) que se cobran en cada mensaje.
+                Mantén las instrucciones de tus "Agentes" precisas y evita repetir pautas innecesarias. Un prompt de sistema corto e instructivo reduce drásticamente los tokens acumulados de entrada (Prompt Tokens) que se cobran en cada mensaje.
               </p>
             </div>
           </div>

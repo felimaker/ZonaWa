@@ -81,9 +81,9 @@ serve(async (req) => {
       const numberIds = numbers.map(n => n.id)
       const { data: conversations, error: convErr } = await supabase
         .from('conversations')
-        .select('id, customer_phone, customer_name, unread_count, updated_at, number_id')
+        .select('id, customer_phone, customer_name, status, last_message_at, created_at, number_id')
         .in('number_id', numberIds)
-        .order('updated_at', { ascending: false })
+        .order('last_message_at', { ascending: false })
 
       if (convErr) throw convErr
 
@@ -114,7 +114,7 @@ serve(async (req) => {
 
       const { data: messages, error: msgsErr } = await supabase
         .from('messages')
-        .select('id, sender, content, created_at, status')
+        .select('id, sender, content, whatsapp_message_id, created_at')
         .eq('conversation_id', convId)
         .order('created_at', { ascending: true })
 
@@ -166,13 +166,8 @@ serve(async (req) => {
         },
         body: JSON.stringify({
           number: cleanPhone,
-          options: {
-            delay: 1000,
-            presence: 'composing'
-          },
-          textMessage: {
-            text: text
-          }
+          text: text,
+          delay: 1000
         })
       })
 
@@ -202,7 +197,7 @@ serve(async (req) => {
             number_id: number_id,
             customer_phone: cleanPhone,
             customer_name: cleanPhone,
-            unread_count: 0
+            last_message_at: new Date().toISOString()
           })
           .select()
           .single()
@@ -217,18 +212,17 @@ serve(async (req) => {
         .insert({
           conversation_id: conv.id,
           sender: 'agent',
-          content: text,
-          status: 'sent'
+          content: text
         })
         .select()
         .single()
 
       if (msgErr) throw msgErr
 
-      // Update Conversation updated_at
+      // Update Conversation last_message_at
       await supabase
         .from('conversations')
-        .update({ updated_at: new Date().toISOString() })
+        .update({ last_message_at: new Date().toISOString() })
         .eq('id', conv.id)
 
       return new Response(JSON.stringify(insertedMsg), {

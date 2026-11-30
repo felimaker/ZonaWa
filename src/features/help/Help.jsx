@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { 
-  HelpCircle, Bot, Plug, Sparkles, Smartphone, MessageSquare, 
-  ChevronDown, ExternalLink, Key, ShieldAlert, Cpu
+  HelpCircle, MessageSquare, ChevronDown, ExternalLink, ShieldAlert, Cpu
 } from 'lucide-react'
 
 export default function Help() {
@@ -115,9 +114,9 @@ export default function Help() {
                   <div className="help-step-item">
                     <div className="help-step-number">3</div>
                     <div className="help-step-body">
-                      <h4 className="help-step-title">Crear un Estilo de IA (Personalidad)</h4>
+                      <h4 className="help-step-title">Crear un Agente de IA (Personalidad)</h4>
                       <p className="help-step-text">
-                        Ve a la pestaña <strong>Estilos IA</strong>. Un estilo define el comportamiento del bot. Configura el prompt de sistema (ej: "Eres un vendedor amable de café..."), ajusta la temperatura y selecciona las reglas de comportamiento preestablecidas.
+                        Ve a la pestaña <strong>Agentes</strong>. Un agente define el comportamiento del bot. Configura el prompt de sistema (ej: "Eres un vendedor amable de café..."), ajusta la temperatura y selecciona las reglas de comportamiento preestablecidas.
                       </p>
                     </div>
                   </div>
@@ -128,7 +127,7 @@ export default function Help() {
                     <div className="help-step-body">
                       <h4 className="help-step-title">Vincular tu Número y Completar Onboarding</h4>
                       <p className="help-step-text">
-                        En la sección <strong>Números</strong>, pulsa en "Configurar" sobre tu número conectado a WhatsApp. El asistente te guiará para asociarle un estilo único de IA, activar el bot y configurar las palabras clave o disparadores que encenderán tu asistente.
+                        En la sección <strong>Números</strong>, pulsa en "Configurar" sobre tu número conectado a WhatsApp. El asistente te guiará para asociarle un agente de IA, activar el bot y configurar las palabras clave o disparadores que encenderán tu asistente.
                       </p>
                     </div>
                   </div>

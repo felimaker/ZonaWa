@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { useAuth } from '../../contexts/AuthContext'
-import { useToast } from '../../components/Toast'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../contexts/useAuthContext'
+import { useToast } from '../../components/useToastContext'
 import { supabase } from '../../lib/supabase'
+import { getPlanInfo, getTrialOrPlanStatus } from '../../lib/plans'
 import { User, Save, Loader2, Mail, Building, Phone, Globe } from 'lucide-react'
 
 const TIMEZONES = [
@@ -12,6 +13,7 @@ const TIMEZONES = [
 export default function Profile() {
   const { user, profile, updateProfile, signOut } = useAuth()
   const { toast } = useToast()
+  const [counts, setCounts] = useState({ numbers: 0, activeBots: 0 })
   const [form, setForm] = useState({
     first_name: profile?.first_name || '',
     last_name: profile?.last_name || '',
@@ -20,6 +22,23 @@ export default function Profile() {
     timezone: profile?.timezone || 'America/Bogota',
   })
   const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+    let active = true
+    supabase
+      .from('whatsapp_numbers')
+      .select('id, bot_enabled')
+      .eq('user_id', user.id)
+      .then(({ data }) => {
+        if (!active || !data) return
+        setCounts({
+          numbers: data.length,
+          activeBots: data.filter(n => n.bot_enabled).length,
+        })
+      })
+    return () => { active = false }
+  }, [user])
 
   const up = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
@@ -35,6 +54,10 @@ export default function Profile() {
   }
 
   const initials = ((profile?.first_name?.[0] || '') + (profile?.last_name?.[0] || '')).toUpperCase() || 'U'
+  const planInfo = getPlanInfo(profile?.plan)
+  const trialStatus = getTrialOrPlanStatus(profile)
+  const maxNumbers = profile?.role === 'superadmin' ? 10 : planInfo.maxNumbers
+  const maxBots = profile?.role === 'superadmin' ? 10 : planInfo.maxBots
 
   return (
     <div className="page">
@@ -55,15 +78,21 @@ export default function Profile() {
             <span>{user?.email}</span>
             <span className="readonly-badge">Solo lectura</span>
           </div>
-          <div className="profile-plan-badge">Plan Básico</div>
+          <div className="profile-plan-badge">
+            {profile?.role === 'superadmin'
+              ? 'Superadmin'
+              : trialStatus.isFree
+              ? `${planInfo.name} (${trialStatus.daysRemaining}d)`
+              : `Plan ${planInfo.name}`}
+          </div>
           <div className="profile-limits">
             <div className="limit-item">
               <span className="limit-label">Números</span>
-              <span className="limit-value">0 / 6</span>
+              <span className="limit-value">{counts.numbers} / {maxNumbers}</span>
             </div>
             <div className="limit-item">
               <span className="limit-label">Bots Activos</span>
-              <span className="limit-value">0 / 5</span>
+              <span className="limit-value">{counts.activeBots} / {maxBots}</span>
             </div>
           </div>
         </div>

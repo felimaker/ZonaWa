@@ -17,7 +17,7 @@ You are an AI programming assistant. When programming in this repository, you MU
 
 ## Reglas obligatorias del proyecto:
 
-- OpenSpec es la fuente de verdad. Antes de implementar, lee la spec afectada en `openspec/specs/`.
+- `.agent/` es la fuente de verdad. Antes de implementar, lee la arquitectura afectada en `.agent/architecture/` y `.agent/skills/zonawa-ui-template/SKILL.md`.
 - No crear migraciones nuevas sin change proposal aprobado.
 - No crear columnas nuevas sin revisar primero las specs y el schema existente.
 - No usar `DELETE FROM` en tablas de negocio. Usar soft delete con `is_active = false`.

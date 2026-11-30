@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { useAuth } from '../../contexts/AuthContext'
+import { useEffect, useState, useCallback } from 'react'
+import { useAuth } from '../../contexts/useAuthContext'
 import { supabase } from '../../lib/supabase'
-import { useToast } from '../../components/Toast'
+import { useToast } from '../../components/useToastContext'
 import Modal from '../../components/Modal'
+import ConfirmModal from '../../components/ConfirmModal'
 import { Plus, Plug, Trash2, CheckCircle, XCircle, Loader2, Eye, EyeOff } from 'lucide-react'
 
 const PROVIDERS = [
@@ -21,10 +22,9 @@ export default function Connections() {
   const [form, setForm] = useState({ provider: 'openai', nickname: '', api_key: '' })
   const [showKey, setShowKey] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
 
-  useEffect(() => { if (user) fetchConnections() }, [user])
-
-  async function fetchConnections() {
+  const fetchConnections = useCallback(async () => {
     const { data, error } = await supabase
       .from('ai_connections')
       .select('id, provider, nickname, is_active, created_at')
@@ -33,7 +33,13 @@ export default function Connections() {
     if (error) toast({ message: error.message, type: 'error' })
     else setConnections(data || [])
     setLoading(false)
-  }
+  }, [user, toast])
+
+  useEffect(() => {
+    if (!user) return
+    const timer = setTimeout(() => { fetchConnections() }, 0)
+    return () => clearTimeout(timer)
+  }, [user, fetchConnections])
 
   async function handleSave(e) {
     e.preventDefault()
@@ -66,10 +72,13 @@ export default function Connections() {
   }
 
   async function handleDelete(id) {
-    if (!confirm('¿Eliminar esta conexión de IA? Los bots que la usen dejarán de funcionar.')) return
     const { error } = await supabase.from('ai_connections').delete().eq('id', id)
     if (error) toast({ message: error.message, type: 'error' })
-    else setConnections(prev => prev.filter(c => c.id !== id))
+    else {
+      setConnections(prev => prev.filter(c => c.id !== id))
+      toast({ message: 'Conexión eliminada', type: 'success' })
+    }
+    setConfirmDeleteId(null)
   }
 
   const selectedHint = PROVIDERS.find(p => p.id === form.provider)?.hint || ''
@@ -123,7 +132,7 @@ export default function Connections() {
                   >
                     {conn.is_active ? 'Desactivar' : 'Activar'}
                   </button>
-                  <button id={`delete-conn-${conn.id}`} className="icon-btn danger" onClick={() => handleDelete(conn.id)}>
+                  <button id={`delete-conn-${conn.id}`} className="icon-btn danger" onClick={() => setConfirmDeleteId(conn.id)}>
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -181,6 +190,15 @@ export default function Connections() {
           </button>
         </form>
       </Modal>
+
+      <ConfirmModal
+        open={!!confirmDeleteId}
+        onClose={() => setConfirmDeleteId(null)}
+        onConfirm={() => handleDelete(confirmDeleteId)}
+        title="Eliminar conexión de IA"
+        message="¿Eliminar esta conexión de IA? Los bots que la usen dejarán de funcionar."
+        confirmLabel="Eliminar"
+      />
     </div>
   )
 }

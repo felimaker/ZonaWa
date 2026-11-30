@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
+import { useAuth } from '../../contexts/useAuthContext'
 import { supabase } from '../../lib/supabase'
+import { getPlanInfo, getTrialOrPlanStatus } from '../../lib/plans'
 import MetricCard from '../../components/MetricCard'
 import { DollarSign, MessageCircle, Bot, Zap, TrendingUp, Clock, AlertTriangle } from 'lucide-react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
@@ -14,13 +15,97 @@ export default function Dashboard() {
   const [numbersUsage, setNumbersUsage] = useState([])
   const [loading, setLoading] = useState(true)
 
+  const fetchStats = useCallback(async () => {
+    const now = new Date()
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
+
+    const [{ data: usage }, { data: todayMsgs }, { data: bots }] = await Promise.all([
+      supabase.from('usage_logs').select('estimated_cost').eq('user_id', user.id).gte('created_at', startOfMonth),
+      supabase.from('messages').select('id', { count: 'exact' })
+        .eq('sender', 'bot')
+        .gte('created_at', today),
+      supabase.from('whatsapp_numbers').select('id').eq('user_id', user.id).eq('bot_enabled', true),
+    ])
+
+    setStats({
+      cost: (usage || []).reduce((s, r) => s + (r.estimated_cost || 0), 0).toFixed(4),
+      messages: todayMsgs?.length || 0,
+      activeBots: bots?.length || 0,
+    })
+    setLoading(false)
+  }, [user])
+
+  const fetchChart = useCallback(async () => {
+    const days = []
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date()
+      d.setDate(d.getDate() - i)
+      const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString()
+      const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).toISOString()
+
+      const { data } = await supabase.from('usage_logs')
+        .select('estimated_cost, tokens_prompt, tokens_completion')
+        .eq('user_id', user.id)
+        .gte('created_at', start).lt('created_at', end)
+
+      const cost = (data || []).reduce((s, r) => s + (r.estimated_cost || 0), 0)
+      const tokens = (data || []).reduce((s, r) => s + (r.tokens_prompt || 0) + (r.tokens_completion || 0), 0)
+      days.push({ day: d.toLocaleDateString('es', { weekday: 'short' }), cost: parseFloat(cost.toFixed(4)), tokens })
+    }
+    setChartData(days)
+  }, [user])
+
+  const fetchActivity = useCallback(async () => {
+    const { data } = await supabase
+      .from('messages')
+      .select('content, created_at, conversations(customer_phone, whatsapp_numbers(display_name))')
+      .eq('sender', 'bot')
+      .order('created_at', { ascending: false })
+      .limit(8)
+    setActivity(data || [])
+  }, [])
+
+  const fetchNumbersUsage = useCallback(async () => {
+    const { data: numbersData } = await supabase
+      .from('whatsapp_numbers')
+      .select('id, display_name, phone_number, bot_enabled')
+      .eq('user_id', user.id)
+
+    if (!numbersData) return
+
+    const { data: logsData } = await supabase
+      .from('usage_logs')
+      .select('number_id, tokens_prompt, tokens_completion, estimated_cost')
+      .eq('user_id', user.id)
+
+    const aggregated = (numbersData || []).map(num => {
+      const numLogs = (logsData || []).filter(l => l.number_id === num.id)
+      const prompt = numLogs.reduce((sum, l) => sum + (l.tokens_prompt || 0), 0)
+      const completion = numLogs.reduce((sum, l) => sum + (l.tokens_completion || 0), 0)
+      const cost = numLogs.reduce((sum, l) => sum + (l.estimated_cost || 0), 0)
+
+      return {
+        ...num,
+        prompt,
+        completion,
+        total: prompt + completion,
+        cost: cost.toFixed(4)
+      }
+    })
+
+    setNumbersUsage(aggregated)
+  }, [user])
+
   useEffect(() => {
     if (!user) return
 
-    fetchStats()
-    fetchChart()
-    fetchActivity()
-    fetchNumbersUsage()
+    const timer = setTimeout(() => {
+      fetchStats()
+      fetchChart()
+      fetchActivity()
+      fetchNumbersUsage()
+    }, 0)
 
     // Realtime channel for usage_logs inserts
     const channelUsage = supabase
@@ -64,104 +149,34 @@ export default function Dashboard() {
       .subscribe()
 
     return () => {
+      clearTimeout(timer)
       supabase.removeChannel(channelUsage)
       supabase.removeChannel(channelNumbers)
       supabase.removeChannel(channelActivity)
     }
-  }, [user])
-
-  async function fetchStats() {
-    const now = new Date()
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
-
-    const [{ data: usage }, { data: todayMsgs }, { data: bots }] = await Promise.all([
-      supabase.from('usage_logs').select('estimated_cost').eq('user_id', user.id).gte('created_at', startOfMonth),
-      supabase.from('messages').select('id', { count: 'exact' })
-        .eq('sender', 'bot')
-        .gte('created_at', today),
-      supabase.from('whatsapp_numbers').select('id').eq('user_id', user.id).eq('bot_enabled', true),
-    ])
-
-    setStats({
-      cost: (usage || []).reduce((s, r) => s + (r.estimated_cost || 0), 0).toFixed(4),
-      messages: todayMsgs?.length || 0,
-      activeBots: bots?.length || 0,
-    })
-    setLoading(false)
-  }
-
-  async function fetchChart() {
-    const days = []
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date()
-      d.setDate(d.getDate() - i)
-      const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString()
-      const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).toISOString()
-
-      const { data } = await supabase.from('usage_logs')
-        .select('estimated_cost, tokens_prompt, tokens_completion')
-        .eq('user_id', user.id)
-        .gte('created_at', start).lt('created_at', end)
-
-      const cost = (data || []).reduce((s, r) => s + (r.estimated_cost || 0), 0)
-      const tokens = (data || []).reduce((s, r) => s + (r.tokens_prompt || 0) + (r.tokens_completion || 0), 0)
-      days.push({ day: d.toLocaleDateString('es', { weekday: 'short' }), cost: parseFloat(cost.toFixed(4)), tokens })
-    }
-    setChartData(days)
-  }
-
-  async function fetchActivity() {
-    const { data } = await supabase
-      .from('messages')
-      .select('content, created_at, conversations(customer_phone, whatsapp_numbers(display_name))')
-      .eq('sender', 'bot')
-      .order('created_at', { ascending: false })
-      .limit(8)
-    setActivity(data || [])
-  }
-
-  async function fetchNumbersUsage() {
-    const { data: numbersData } = await supabase
-      .from('whatsapp_numbers')
-      .select('id, display_name, phone_number, bot_enabled')
-      .eq('user_id', user.id)
-
-    if (!numbersData) return
-
-    const { data: logsData } = await supabase
-      .from('usage_logs')
-      .select('number_id, tokens_prompt, tokens_completion, estimated_cost')
-      .eq('user_id', user.id)
-
-    const aggregated = (numbersData || []).map(num => {
-      const numLogs = (logsData || []).filter(l => l.number_id === num.id)
-      const prompt = numLogs.reduce((sum, l) => sum + (l.tokens_prompt || 0), 0)
-      const completion = numLogs.reduce((sum, l) => sum + (l.tokens_completion || 0), 0)
-      const cost = numLogs.reduce((sum, l) => sum + (l.estimated_cost || 0), 0)
-
-      return {
-        ...num,
-        prompt,
-        completion,
-        total: prompt + completion,
-        cost: cost.toFixed(4)
-      }
-    })
-
-    setNumbersUsage(aggregated)
-  }
+  }, [user, fetchStats, fetchChart, fetchActivity, fetchNumbersUsage])
 
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Buenos días' : hour < 18 ? 'Buenas tardes' : 'Buenas noches'
+
+  const planInfo = getPlanInfo(profile?.plan)
+  const trialStatus = getTrialOrPlanStatus(profile)
+  const maxBots = profile?.role === 'superadmin' ? 10 : planInfo.maxBots
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">{greeting}, {profile?.first_name || 'Usuario'} 👋</h1>
+          <h1 className="page-title">{greeting}, {profile?.first_name || 'Usuario'}</h1>
           <p className="page-subtitle">Resumen de tu plataforma ZonaWa</p>
         </div>
+        {trialStatus.isFree && profile?.role !== 'superadmin' && (
+          <Link to="/billing" className={`status-badge ${trialStatus.isExpired ? 'error' : 'warning'}`}>
+            {trialStatus.isExpired
+              ? 'Prueba gratuita expirada · Elegir plan'
+              : `Prueba gratuita: ${trialStatus.daysRemaining} día(s) restantes`}
+          </Link>
+        )}
       </div>
 
       {(!profile?.phone || !profile?.company_name) && (
@@ -182,7 +197,7 @@ export default function Dashboard() {
       <div className="metrics-grid">
         <MetricCard icon={DollarSign} label="Costo del Mes" value={`$${stats.cost}`} sub="USD (tokens IA)" color="primary" />
         <MetricCard icon={MessageCircle} label="Mensajes Hoy" value={stats.messages} sub="Respuestas de bots" color="success" />
-        <MetricCard icon={Bot} label="Bots Activos" value={`${stats.activeBots} / 5`} sub="Límite del plan" color="warning" />
+        <MetricCard icon={Bot} label="Bots Activos" value={`${stats.activeBots} / ${maxBots}`} sub={`Plan ${planInfo.name}`} color="warning" />
         <MetricCard icon={Zap} label="Estado General" value="Operativo" sub="Todos los sistemas OK" color="success" />
       </div>
 

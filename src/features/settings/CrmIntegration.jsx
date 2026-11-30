@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
-import { useAuth } from '../../contexts/AuthContext'
-import { useToast } from '../../components/Toast'
-import { Key, Globe, Plus, Trash2, Copy, Check, Loader2, ShieldAlert, ExternalLink, Settings, ShieldCheck } from 'lucide-react'
+import { useAuth } from '../../contexts/useAuthContext'
+import { useToast } from '../../components/useToastContext'
+import ConfirmModal from '../../components/ConfirmModal'
+import { Key, Globe, Plus, Trash2, Copy, Check, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
 
 export default function CrmIntegration() {
   const { user } = useAuth()
@@ -24,15 +25,9 @@ export default function CrmIntegration() {
   const [webhookUrl, setWebhookUrl] = useState('')
   const [events, setEvents] = useState({ 'message.received': true, 'message.sent': true })
   const [creatingWebhook, setCreatingWebhook] = useState(false)
+  const [confirmAction, setConfirmAction] = useState(null) // { type: 'key' | 'webhook', id }
 
-  useEffect(() => {
-    if (user) {
-      fetchApiKeys()
-      fetchWebhooks()
-    }
-  }, [user])
-
-  async function fetchApiKeys() {
+  const fetchApiKeys = useCallback(async () => {
     setLoadingKeys(true)
     try {
       const { data, error } = await supabase
@@ -46,9 +41,9 @@ export default function CrmIntegration() {
     } finally {
       setLoadingKeys(false)
     }
-  }
+  }, [toast])
 
-  async function fetchWebhooks() {
+  const fetchWebhooks = useCallback(async () => {
     setLoadingWebhooks(true)
     try {
       const { data, error } = await supabase
@@ -62,7 +57,16 @@ export default function CrmIntegration() {
     } finally {
       setLoadingWebhooks(false)
     }
-  }
+  }, [toast])
+
+  useEffect(() => {
+    if (!user) return
+    const timer = setTimeout(() => {
+      fetchApiKeys()
+      fetchWebhooks()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [user, fetchApiKeys, fetchWebhooks])
 
   // Generate a random secure API Key client-side
   function generateRawApiKey() {
@@ -93,7 +97,7 @@ export default function CrmIntegration() {
       const keyHash = await hashApiKey(rawKey)
       const prefix = rawKey.substring(0, 11) // "zw_live_xxx"
       
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('crm_api_keys')
         .insert({
           user_id: user.id,
@@ -118,7 +122,6 @@ export default function CrmIntegration() {
   }
 
   async function handleRevokeApiKey(id) {
-    if (!confirm('¿Estás seguro de que deseas revocar esta API Key? Las integraciones conectadas perderán el acceso.')) return
     try {
       const { error } = await supabase
         .from('crm_api_keys')
@@ -129,6 +132,8 @@ export default function CrmIntegration() {
       toast({ message: 'API Key revocada correctamente', type: 'success' })
     } catch (err) {
       toast({ message: err.message, type: 'error' })
+    } finally {
+      setConfirmAction(null)
     }
   }
 
@@ -169,7 +174,6 @@ export default function CrmIntegration() {
   }
 
   async function handleRevokeWebhook(id) {
-    if (!confirm('¿Deseas eliminar esta suscripción a webhook? El CRM dejará de recibir actualizaciones.')) return
     try {
       const { error } = await supabase
         .from('crm_webhooks')
@@ -180,6 +184,8 @@ export default function CrmIntegration() {
       toast({ message: 'Webhook eliminado correctamente', type: 'success' })
     } catch (err) {
       toast({ message: err.message, type: 'error' })
+    } finally {
+      setConfirmAction(null)
     }
   }
 
@@ -199,7 +205,7 @@ export default function CrmIntegration() {
         </div>
       </div>
 
-      <div className="dashboard-grid">
+      <div className="crm-grid">
         {/* API KEY PANEL */}
         <div className="glass-card">
           <div className="card-header">
@@ -274,7 +280,7 @@ export default function CrmIntegration() {
                       <td>{new Date(key.created_at).toLocaleDateString()}</td>
                       <td>{key.last_used_at ? new Date(key.last_used_at).toLocaleDateString() : 'Nunca'}</td>
                       <td className="text-right">
-                        <button type="button" className="btn-icon btn-danger" onClick={() => handleRevokeApiKey(key.id)}>
+                        <button type="button" className="btn-icon btn-danger" onClick={() => setConfirmAction({ type: 'key', id: key.id })}>
                           <Trash2 size={14} />
                         </button>
                       </td>
@@ -352,7 +358,7 @@ export default function CrmIntegration() {
                         <Globe size={14} className="text-primary" />
                         <span className="truncate-url" title={wh.url}>{wh.url}</span>
                       </div>
-                      <button type="button" className="btn-icon btn-danger" onClick={() => handleRevokeWebhook(wh.id)}>
+                      <button type="button" className="btn-icon btn-danger" onClick={() => setConfirmAction({ type: 'webhook', id: wh.id })}>
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -404,6 +410,23 @@ Body:
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={!!confirmAction}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={() =>
+          confirmAction?.type === 'key'
+            ? handleRevokeApiKey(confirmAction.id)
+            : handleRevokeWebhook(confirmAction.id)
+        }
+        title={confirmAction?.type === 'key' ? 'Revocar API Key' : 'Eliminar Webhook'}
+        message={
+          confirmAction?.type === 'key'
+            ? '¿Estás seguro de que deseas revocar esta API Key? Las integraciones conectadas perderán el acceso.'
+            : '¿Deseas eliminar esta suscripción a webhook? El CRM dejará de recibir actualizaciones.'
+        }
+        confirmLabel="Confirmar"
+      />
     </div>
   )
 }

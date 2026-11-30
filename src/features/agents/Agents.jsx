@@ -1,37 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useAuth } from '../../contexts/AuthContext'
+import { useAuth } from '../../contexts/useAuthContext'
 import { supabase } from '../../lib/supabase'
-import { useToast } from '../../components/Toast'
+import { useToast } from '../../components/useToastContext'
 import { Bot, Save, Loader2, Plus, Edit, Trash2, ArrowLeft, Smartphone } from 'lucide-react'
-
-const PROVIDER_MODELS = {
-  openai: [
-    { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
-    { id: 'gpt-4o', label: 'GPT-4o' }
-  ],
-  claude: [
-    { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' },
-    { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
-    { id: 'claude-opus-4-7', label: 'Claude Opus 4.7' }
-  ],
-  gemini: [
-    { id: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
-    { id: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' }
-  ],
-  groq: [
-    { id: 'llama3-8b-8192', label: 'Llama 3 8B' },
-    { id: 'llama3-70b-8192', label: 'Llama 3 70B' }
-  ]
-}
-
-const AVAILABLE_RULES = [
-  { key: 'short_clear', label: 'Responde corto y claro', desc: 'El bot será conciso, directo al grano y evitará respuestas extensas.' },
-  { key: 'max_3_lines', label: 'Máximo 3 líneas', desc: 'Limita respuestas a un máximo de 3 líneas salvo que pidan detalle.' },
-  { key: 'short_questions', label: 'Haz preguntas cortas', desc: 'Fórmula preguntas breves para guiar al cliente de forma interactiva.' },
-  { key: 'avoid_repetition', label: 'Evita repetir información', desc: 'No repetirá explicaciones o respuestas previas.' },
-  { key: 'natural_tone', label: 'Mantén tono natural', desc: 'Conversación amigable, humana y fluida.' },
-  { key: 'ask_if_missing', label: 'Pregunta si falta información', desc: 'Si hay dudas o consultas incompletas, indagará antes de responder.' }
-]
+import { PROVIDER_MODELS, AVAILABLE_RULES } from '../../lib/aiProviders'
+import ConfirmModal from '../../components/ConfirmModal'
 
 export default function Agents() {
   const { user } = useAuth()
@@ -45,6 +18,7 @@ export default function Agents() {
   // State for CRUD flow: editingAgent === null means listing, otherwise represents edit or create mode
   const [isEditing, setIsEditing] = useState(false)
   const [editingAgent, setEditingAgent] = useState(null) // null means new, object means editing
+  const [confirmDeleteAgent, setConfirmDeleteAgent] = useState(null)
   const [form, setForm] = useState({
     name: '',
     role_prompt: '',
@@ -139,8 +113,6 @@ export default function Agents() {
   }
 
   const handleDelete = async (agent) => {
-    if (!confirm(`¿Eliminar el agente "${agent.name}"? Esta acción no se puede deshacer y desvinculará los bots que lo utilicen.`)) return
-    
     try {
       const { error } = await supabase
         .from('agents')
@@ -152,6 +124,8 @@ export default function Agents() {
       fetchAgents()
     } catch (err) {
       toast({ message: `Error al eliminar agente: ${err.message}`, type: 'error' })
+    } finally {
+      setConfirmDeleteAgent(null)
     }
   }
 
@@ -416,7 +390,7 @@ export default function Agents() {
                         <button className="icon-btn" onClick={() => handleEdit(agent)}>
                           <Edit size={16} />
                         </button>
-                        <button className="icon-btn danger" onClick={() => handleDelete(agent)}>
+                        <button className="icon-btn danger" onClick={() => setConfirmDeleteAgent(agent)}>
                           <Trash2 size={16} />
                         </button>
                       </div>
@@ -507,6 +481,14 @@ export default function Agents() {
           )}
         </>
       )}
+      <ConfirmModal
+        open={!!confirmDeleteAgent}
+        onClose={() => setConfirmDeleteAgent(null)}
+        onConfirm={() => handleDelete(confirmDeleteAgent)}
+        title="Eliminar agente de IA"
+        message={`¿Eliminar el agente "${confirmDeleteAgent?.name}"? Esta acción no se puede deshacer y desvinculará los bots que lo utilicen.`}
+        confirmLabel="Eliminar"
+      />
     </div>
   )
 }

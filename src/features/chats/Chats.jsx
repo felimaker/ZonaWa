@@ -1,7 +1,7 @@
-import { useEffect, useState, useRef } from 'react'
-import { useAuth } from '../../contexts/AuthContext'
+import { useEffect, useState, useRef, useCallback } from 'react'
+import { useAuth } from '../../contexts/useAuthContext'
 import { supabase } from '../../lib/supabase'
-import { useToast } from '../../components/Toast'
+import { useToast } from '../../components/useToastContext'
 import { sendTextMessage } from '../../lib/evolution'
 import { Bot, User2, MessageCircle, Loader2, ToggleLeft, ToggleRight, Send } from 'lucide-react'
 
@@ -18,6 +18,41 @@ export default function Chats() {
   const [sending, setSending] = useState(false)
   const messagesEndRef = useRef(null)
 
+  const fetchConversations = useCallback(async (numberId) => {
+    setLoading(true)
+    const { data, error } = await supabase
+      .from('conversations')
+      .select('*')
+      .eq('number_id', numberId)
+      .order('last_message_at', { ascending: false })
+
+    if (error) {
+      console.error('Error fetching conversations:', error)
+      toast({ message: 'Error al obtener chats: ' + error.message, type: 'error' })
+      setLoading(false)
+      return
+    }
+
+    setConversations(data || [])
+    setSelectedConv(data?.[0] || null)
+    setLoading(false)
+  }, [toast])
+
+  const fetchMessages = useCallback(async (convId) => {
+    const { data, error } = await supabase
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', convId)
+      .order('created_at', { ascending: true })
+
+    if (error) {
+      console.error('Error fetching messages:', error)
+      toast({ message: 'Error al obtener mensajes: ' + error.message, type: 'error' })
+      return
+    }
+    setMessages(data || [])
+  }, [toast])
+
   useEffect(() => {
     if (!user) return
     supabase
@@ -33,13 +68,13 @@ export default function Chats() {
         setNumbers(data || [])
         if (data?.length) setSelectedNumber(data[0])
       })
-  }, [user])
+  }, [user, toast])
 
   // Realtime subscription for Conversations
   useEffect(() => {
     if (!selectedNumber) return
 
-    fetchConversations(selectedNumber.id)
+    const timer = setTimeout(() => { fetchConversations(selectedNumber.id) }, 0)
 
     const channelConvs = supabase
       .channel(`convs-${selectedNumber.id}`)
@@ -73,18 +108,16 @@ export default function Chats() {
       .subscribe()
 
     return () => {
+      clearTimeout(timer)
       supabase.removeChannel(channelConvs)
     }
-  }, [selectedNumber])
+  }, [selectedNumber, fetchConversations])
 
   // Realtime subscription for Messages & Fetch messages
   useEffect(() => {
-    if (!selectedConv) {
-      setMessages([])
-      return
-    }
+    if (!selectedConv) return
 
-    fetchMessages(selectedConv.id)
+    const timer = setTimeout(() => { fetchMessages(selectedConv.id) }, 0)
 
     const channelMessages = supabase
       .channel(`msgs-${selectedConv.id}`)
@@ -104,49 +137,15 @@ export default function Chats() {
       .subscribe()
 
     return () => {
+      clearTimeout(timer)
       supabase.removeChannel(channelMessages)
     }
-  }, [selectedConv])
+  }, [selectedConv, fetchMessages])
 
   // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
-
-  async function fetchConversations(numberId) {
-    setLoading(true)
-    const { data, error } = await supabase
-      .from('conversations')
-      .select('*')
-      .eq('number_id', numberId)
-      .order('last_message_at', { ascending: false })
-      
-    if (error) {
-      console.error('Error fetching conversations:', error)
-      toast({ message: 'Error al obtener chats: ' + error.message, type: 'error' })
-      setLoading(false)
-      return
-    }
-    
-    setConversations(data || [])
-    setSelectedConv(data?.[0] || null)
-    setLoading(false)
-  }
-
-  async function fetchMessages(convId) {
-    const { data, error } = await supabase
-      .from('messages')
-      .select('*')
-      .eq('conversation_id', convId)
-      .order('created_at', { ascending: true })
-      
-    if (error) {
-      console.error('Error fetching messages:', error)
-      toast({ message: 'Error al obtener mensajes: ' + error.message, type: 'error' })
-      return
-    }
-    setMessages(data || [])
-  }
 
   async function toggleHandoff(conv) {
     const newStatus = conv.status === 'BOT' ? 'HUMAN' : 'BOT'
@@ -155,7 +154,7 @@ export default function Chats() {
       toast({ message: error.message, type: 'error' })
       return
     }
-    
+
     // Updates are handled by realtime payload, but updating local state is good as fallback
     setConversations(prev => prev.map(c => c.id === conv.id ? { ...c, status: newStatus } : c))
     if (selectedConv?.id === conv.id) setSelectedConv(prev => ({ ...prev, status: newStatus }))

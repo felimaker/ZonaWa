@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
-import { useToast } from '../../components/Toast'
+import { useAuth } from '../../contexts/useAuthContext'
+import { useToast } from '../../components/useToastContext'
+import { supabase } from '../../lib/supabase'
 import { Bot, Eye, EyeOff, ArrowRight, Loader2, KeyRound } from 'lucide-react'
 
 export default function AuthForm() {
@@ -9,10 +10,22 @@ export default function AuthForm() {
   const [mode, setMode] = useState(() => searchParams.get('mode') || 'login') // 'login' | 'signup' | 'recover' | 'update-password'
   const [loading, setLoading] = useState(false)
   const [showPass, setShowPass] = useState(false)
+  const [authSettings, setAuthSettings] = useState({ google_auth_enabled: false, registration_enabled: true })
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '' })
   const { signIn, signUp, signInWithGoogle, resetPassword, updatePassword } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    supabase
+      .from('app_settings')
+      .select('google_auth_enabled, registration_enabled')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setAuthSettings(data)
+      })
+  }, [])
 
   const update = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
@@ -155,8 +168,8 @@ export default function AuthForm() {
           </button>
         </form>
 
-        {/* Botón de Google OAuth visible en Login y Registro */}
-        {(mode === 'login' || mode === 'signup') && (
+        {/* Botón de Google OAuth controlado por Superadmin */}
+        {authSettings.google_auth_enabled && (mode === 'login' || mode === 'signup') && (
           <>
             <div className="auth-divider">
               <span>o continuar con</span>

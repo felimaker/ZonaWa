@@ -1,38 +1,29 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & Build
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+
 # Logs
-logs
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
+# OS & Editor
+.DS_Store
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
+.idea/
+*.local
 *.sw?
 
-# Documents
-
-# Supabase temp config
+# Supabase
 supabase/.temp/
-
-# Scratch & test scripts
-check_evolution.js
-test_audit.js
-test_messages.js
-dump.sql
-branch_structure.json
-temp_auto_push.bat
-temp_interactive_push.bat

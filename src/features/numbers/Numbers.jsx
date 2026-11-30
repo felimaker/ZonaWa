@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
+import { useAuth } from '../../contexts/useAuthContext'
 import { supabase } from '../../lib/supabase'
 import { createInstance, getInstanceQR, logoutInstance, setWebhook, getConnectionState, sendTextMessage } from '../../lib/evolution'
-import { useToast } from '../../components/Toast'
+import { PROVIDER_MODELS, AVAILABLE_RULES } from '../../lib/aiProviders'
+import { useToast } from '../../components/useToastContext'
 import Modal from '../../components/Modal'
+import ConfirmModal from '../../components/ConfirmModal'
 import {
   Plus, Smartphone, Wifi, WifiOff, QrCode, Trash2, Loader2, RefreshCw,
-  AlertCircle, Save, ArrowLeft, ArrowRight, Sparkles, Sliders, User, Tag,
-  Lock, Settings, Key, Check, X, Activity, Send
+  AlertCircle, Save, ArrowLeft, ArrowRight, Sparkles,
+  Settings, Check, X, Activity, Send
 } from 'lucide-react'
 
 const STATUS_CONFIG = {
@@ -19,35 +20,6 @@ const STATUS_CONFIG = {
   PAUSED: { label: 'Pausado', color: 'warning', icon: WifiOff },
   CREATED: { label: 'Creado', color: 'info', icon: Smartphone },
 }
-
-const PROVIDER_MODELS = {
-  openai: [
-    { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
-    { id: 'gpt-4o', label: 'GPT-4o' }
-  ],
-  claude: [
-    { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' },
-    { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
-    { id: 'claude-opus-4-7', label: 'Claude Opus 4.7' }
-  ],
-  gemini: [
-    { id: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
-    { id: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' }
-  ],
-  groq: [
-    { id: 'llama3-8b-8192', label: 'Llama 3 8B' },
-    { id: 'llama3-70b-8192', label: 'Llama 3 70B' }
-  ]
-}
-
-const AVAILABLE_RULES = [
-  { key: 'short_clear', label: 'Responde corto y claro', desc: 'El bot será conciso, directo al grano y evitará respuestas extensas.' },
-  { key: 'max_3_lines', label: 'Máximo 3 líneas', desc: 'Limita respuestas a un máximo de 3 líneas salvo que pidan detalle.' },
-  { key: 'short_questions', label: 'Haz preguntas cortas', desc: 'Fórmula preguntas breves para guiar al cliente de forma interactiva.' },
-  { key: 'avoid_repetition', label: 'Evita repetir información', desc: 'No repetirá explicaciones o respuestas previas.' },
-  { key: 'natural_tone', label: 'Mantén tono natural', desc: 'Conversación amigable, humana y fluida.' },
-  { key: 'ask_if_missing', label: 'Pregunta si falta información', desc: 'Si hay dudas o consultas incompletas, indagará antes de responder.' }
-]
 
 function mapEvolutionStateToDbStatus(stateRes) {
   const state = (
@@ -70,7 +42,6 @@ function mapEvolutionStateToDbStatus(stateRes) {
 export default function Numbers() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const navigate = useNavigate()
 
   const [numbers, setNumbers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -78,6 +49,7 @@ export default function Numbers() {
   // Realtime active status toggles
   const [togglingId, setTogglingId] = useState(null)
   const [qrModal, setQrModal] = useState(null) // { id, session_name, qr }
+  const [confirmDeleteNumber, setConfirmDeleteNumber] = useState(null)
 
   // Validation modal (before toggling bot)
   const [validationModal, setValidationModal] = useState({ open: false, errors: [], number: null })
@@ -228,6 +200,7 @@ export default function Numbers() {
       supabase.removeChannel(channel)
       supabase.removeChannel(msgChannel)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, onboardingNumberId])
 
   // Active polling for instance connection state
@@ -283,7 +256,7 @@ export default function Numbers() {
     return () => {
       if (intervalId) clearInterval(intervalId)
     }
-  }, [qrModal, onboardingModal, onboardingStep, onboardingNumberId, instanceSessionName])
+  }, [qrModal, onboardingModal, onboardingStep, onboardingNumberId, instanceSessionName, toast])
 
   useEffect(() => {
     if (!detailsModal || !detailsNumber) return
@@ -400,31 +373,17 @@ export default function Numbers() {
     }
   }, [detailsModal, detailsNumber])
 
-  useEffect(() => {
-    if (!selectedConnId || !connections.length) return
-    const conn = connections.find(c => c.id === selectedConnId)
-    if (conn) {
-      const provider = conn.provider
-      const allowedModels = PROVIDER_MODELS[provider] || []
-      const isValid = allowedModels.some(m => m.id === agentForm.model)
-      if (!isValid && allowedModels.length > 0) {
-        setAgentForm(prev => ({ ...prev, model: allowedModels[0].id }))
-      }
-    }
-  }, [selectedConnId, connections])
+  const selectedOnboardingConn = connections.find(c => c.id === selectedConnId)
+  const onboardingAllowedModels = selectedOnboardingConn ? (PROVIDER_MODELS[selectedOnboardingConn.provider] || []) : []
+  const effectiveOnboardingModel = onboardingAllowedModels.some(m => m.id === agentForm.model)
+    ? agentForm.model
+    : (onboardingAllowedModels[0]?.id || agentForm.model)
 
-  useEffect(() => {
-    if (!personalityModal || !personalityConfig) return
-    const conn = connections.find(c => c.id === personalityConfig.connection_id)
-    if (conn) {
-      const provider = conn.provider
-      const allowedModels = PROVIDER_MODELS[provider] || []
-      const isValid = allowedModels.some(m => m.id === personalityForm.model)
-      if (!isValid && allowedModels.length > 0) {
-        setPersonalityForm(prev => ({ ...prev, model: allowedModels[0].id }))
-      }
-    }
-  }, [selectedAgentId, personalityConfig, connections, personalityModal])
+  const selectedPersonalityConn = personalityConfig ? connections.find(c => c.id === personalityConfig.connection_id) : null
+  const personalityAllowedModels = selectedPersonalityConn ? (PROVIDER_MODELS[selectedPersonalityConn.provider] || []) : []
+  const effectivePersonalityModel = personalityAllowedModels.some(m => m.id === personalityForm.model)
+    ? personalityForm.model
+    : (personalityAllowedModels[0]?.id || personalityForm.model)
 
   async function fetchTrafficInitial(numbersList) {
     const initialTraffic = {}
@@ -566,7 +525,7 @@ export default function Numbers() {
         user_id: user.id,
         name: personalityForm.name,
         role_prompt: personalityForm.role_prompt,
-        model: personalityForm.model || 'gpt-4o-mini',
+        model: effectivePersonalityModel || 'gpt-4o-mini',
         rules: personalityForm.rules || [],
         temperature: parseFloat(personalityForm.temperature),
         max_tokens: parseInt(personalityForm.max_tokens),
@@ -599,7 +558,7 @@ export default function Numbers() {
         .eq('number_id', personalityNumber.id)
       if (botUpdErr) throw botUpdErr
 
-      toast({ message: 'Estilo IA guardado correctamente.', type: 'success' })
+      toast({ message: 'Agente IA guardado correctamente.', type: 'success' })
       setPersonalityModal(false)
       fetchNumbers()
     } catch (err) {
@@ -805,9 +764,6 @@ export default function Numbers() {
     const webhookSecret = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 
     try {
-      await createInstance(sessionName)
-      await setWebhook(sessionName, `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp-webhook?secret=${webhookSecret}`)
-
       const { data, error } = await supabase.from('whatsapp_numbers').insert({
         user_id: user.id,
         display_name: instanceDisplayName,
@@ -817,6 +773,15 @@ export default function Numbers() {
       }).select().single()
 
       if (error) throw error
+
+      try {
+        await createInstance(sessionName)
+        await setWebhook(sessionName, `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp-webhook?secret=${webhookSecret}`)
+      } catch (evoErr) {
+        await supabase.from('whatsapp_numbers').delete().eq('id', data.id)
+        throw evoErr
+      }
+
       setOnboardingNumberId(data.id)
       setNumbers(prev => [{ ...data }, ...prev])
       setInstanceStatus('WAITING_QR')
@@ -836,7 +801,7 @@ export default function Numbers() {
     try {
       const data = await getInstanceQR(sessionName)
       setQrCode(data.qrcode || data.base64)
-    } catch (err) {
+    } catch {
       toast({ message: 'No se pudo obtener el código QR', type: 'error' })
     } finally {
       setLoadingQrLoader(false)
@@ -951,7 +916,7 @@ export default function Numbers() {
       toast({ message: 'Completa la identidad y prompt del agente', type: 'warning' }); return
     }
     if (!selectedOnboardingAgentId) {
-      toast({ message: 'Por favor, selecciona o crea un Estilo IA', type: 'warning' }); return
+      toast({ message: 'Por favor, selecciona o crea un Agente IA', type: 'warning' }); return
     }
 
     setSavingOnboarding(true)
@@ -964,7 +929,7 @@ export default function Numbers() {
           user_id: user.id,
           name: agentForm.name,
           role_prompt: agentForm.role_prompt,
-          model: agentForm.model || 'gpt-4o-mini',
+          model: effectiveOnboardingModel || 'gpt-4o-mini',
           rules: agentForm.rules || [],
           temperature: parseFloat(agentForm.temperature),
           max_tokens: parseInt(agentForm.max_tokens),
@@ -1025,13 +990,18 @@ export default function Numbers() {
 
   // Delete instance handler
   async function handleDelete(number) {
-    if (!confirm(`¿Eliminar "${number.display_name}"? Esta acción no se puede deshacer.`)) return
     try {
       await logoutInstance(number.session_name)
-    } catch (_) { }
+    } catch {
+      // Ignore logout failure when deleting instance
+    }
     const { error } = await supabase.from('whatsapp_numbers').delete().eq('id', number.id)
     if (error) toast({ message: error.message, type: 'error' })
-    else setNumbers(prev => prev.filter(n => n.id !== number.id))
+    else {
+      setNumbers(prev => prev.filter(n => n.id !== number.id))
+      toast({ message: 'Número eliminado', type: 'success' })
+    }
+    setConfirmDeleteNumber(null)
   }
 
   // Reconnection helper
@@ -1039,7 +1009,7 @@ export default function Numbers() {
     try {
       const data = await getInstanceQR(number.session_name)
       setQrModal({ id: number.id, session_name: number.session_name, qr: data.qrcode || data.base64 })
-    } catch (err) {
+    } catch {
       toast({ message: 'No se pudo obtener el QR', type: 'error' })
     }
   }
@@ -1280,7 +1250,7 @@ export default function Numbers() {
             >
               <ArrowLeft size={14} /> Volver a los Números
             </button>
-            <h1 className="page-title">Estilo IA - {personalityNumber?.display_name || ''}</h1>
+            <h1 className="page-title">Agente IA - {personalityNumber?.display_name || ''}</h1>
             <p className="page-subtitle">Configura las reglas de comportamiento, modelo y parámetros para este número</p>
           </div>
         </div>
@@ -1292,14 +1262,14 @@ export default function Numbers() {
 
             {/* Selección de Plantilla Guardada */}
             <div className="glass-card settings-section" style={{ padding: '20px' }}>
-              <h2 className="section-title">Perfil / Plantilla de Estilo IA</h2>
+              <h2 className="section-title">Perfil / Plantilla de Agente IA</h2>
               <div className="form-group">
                 <select
                   value={selectedAgentId}
                   onChange={e => handleSelectAgentTemplate(e.target.value)}
                   style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--border)', color: 'var(--text-1)' }}
                 >
-                  <option value="new">-- Crear Nuevo Estilo / Agente --</option>
+                  <option value="new">-- Crear Nuevo Agente IA --</option>
                   {savedAgents.map(agent => (
                     <option key={agent.id} value={agent.id}>{agent.name}</option>
                   ))}
@@ -1338,7 +1308,7 @@ export default function Numbers() {
                 <div className="form-group">
                   <label>Modelo de IA</label>
                   <select
-                    value={personalityForm.model}
+                    value={effectivePersonalityModel}
                     onChange={e => setPersonalityForm({ ...personalityForm, model: e.target.value })}
                     required
                     style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--border)', color: 'var(--text-1)' }}
@@ -1446,7 +1416,7 @@ export default function Numbers() {
                   style={{ cursor: 'pointer', width: '16px', height: '16px' }}
                 />
                 <label htmlFor="chk-save-as-new" style={{ fontSize: '0.85rem', color: 'var(--text-1)', cursor: 'pointer', margin: 0 }}>
-                  Guardar como una nueva plantilla de Estilo IA (no sobrescribir la original)
+                  Guardar como una nueva plantilla de Agente IA (no sobrescribir la original)
                 </label>
               </div>
             )}
@@ -1454,7 +1424,7 @@ export default function Numbers() {
             {/* Botones de Acción */}
             <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
               <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={savingPersonality}>
-                {savingPersonality ? <><Loader2 size={16} className="spin" /> Guardando…</> : <><Save size={16} /> Guardar Configuración de Estilo</>}
+                {savingPersonality ? <><Loader2 size={16} className="spin" /> Guardando…</> : <><Save size={16} /> Guardar Configuración de Agente</>}
               </button>
               <button type="button" className="btn-outline" style={{ flex: 1 }} onClick={() => setPersonalityModal(false)}>
                 Cancelar
@@ -1500,7 +1470,7 @@ export default function Numbers() {
                     <StatusIcon size={12} />
                     <span>{cfg.label}</span>
                   </div>
-                  <button id={`btn-delete-${number.id}`} className="icon-btn danger" onClick={() => handleDelete(number)}>
+                  <button id={`btn-delete-${number.id}`} className="icon-btn danger" onClick={() => setConfirmDeleteNumber(number)}>
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -1607,9 +1577,9 @@ export default function Numbers() {
                         </button>
                       )}
 
-                      {/* Botón de Estilo de IA, visible siempre que esté configurado */}
+                      {/* Botón de Agente de IA, visible siempre que esté configurado */}
                       <button className="btn-outline btn-sm" style={{ marginLeft: '6px' }} onClick={() => openPersonalityModal(number)}>
-                        <Sparkles size={13} style={{ color: 'var(--warning)' }} /> Estilo IA
+                        <Sparkles size={13} style={{ color: 'var(--warning)' }} /> Agente IA
                       </button>
                     </>
                   )}
@@ -1930,11 +1900,11 @@ export default function Numbers() {
           <div className="wizard-content" style={{ maxHeight: '60vh', overflowY: 'auto', paddingRight: '4px' }}>
             <form onSubmit={handleOnboardingComplete} className="modal-form" style={{ gap: '16px' }}>
 
-              {/* Selección de Estilo IA */}
+              {/* Selección de Agente IA */}
               <div style={{ padding: '12px', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border)', borderRadius: '8px' }}>
-                <h4 style={{ margin: '0 0 8px 0', fontSize: '0.85rem', fontWeight: '600', color: 'var(--text-1)' }}>Estilo IA (Plantilla del Agente)</h4>
+                <h4 style={{ margin: '0 0 8px 0', fontSize: '0.85rem', fontWeight: '600', color: 'var(--text-1)' }}>Agente IA (Plantilla)</h4>
                 <div className="form-group">
-                  <label>Seleccionar Estilo</label>
+                  <label>Seleccionar Agente</label>
                   <select
                     value={selectedOnboardingAgentId}
                     onChange={e => {
@@ -1967,8 +1937,8 @@ export default function Numbers() {
                     }}
                     required
                   >
-                    <option value="">-- Selecciona un Estilo IA --</option>
-                    <option value="new">+ Crear Nuevo Estilo IA (Canónico)</option>
+                    <option value="">-- Selecciona un Agente IA --</option>
+                    <option value="new">+ Crear Nuevo Agente IA</option>
                     {savedAgents.map(agent => (
                       <option key={agent.id} value={agent.id}>{agent.name}</option>
                     ))}
@@ -1976,12 +1946,12 @@ export default function Numbers() {
                 </div>
               </div>
 
-              {/* Vista previa si ya existe un Estilo seleccionado */}
+              {/* Vista previa si ya existe un Agente seleccionado */}
               {selectedOnboardingAgentId && selectedOnboardingAgentId !== 'new' && (
                 <div style={{ padding: '12px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '0.8rem', color: 'var(--text-2)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div><strong style={{ color: 'var(--text-1)' }}>System Prompt:</strong> {agentForm.role_prompt}</div>
                   <div>
-                    <strong style={{ color: 'var(--text-1)' }}>Modelo:</strong> {agentForm.model} ·
+                    <strong style={{ color: 'var(--text-1)' }}>Modelo:</strong> {effectiveOnboardingModel} ·
                     <strong style={{ color: 'var(--text-1)' }}> Temp:</strong> {agentForm.temperature} ·
                     <strong style={{ color: 'var(--text-1)' }}> Max Tokens:</strong> {agentForm.max_tokens}
                   </div>
@@ -1995,7 +1965,7 @@ export default function Numbers() {
                 </div>
               )}
 
-              {/* Formulario de creación de nuevo Estilo (solo si selectedOnboardingAgentId === 'new') */}
+              {/* Formulario de creación de nuevo Agente (solo si selectedOnboardingAgentId === 'new') */}
               {selectedOnboardingAgentId === 'new' && (
                 <>
                   {/* Identidad del Agente */}
@@ -2024,7 +1994,7 @@ export default function Numbers() {
                     <div className="form-group">
                       <label>Modelo de IA</label>
                       <select
-                        value={agentForm.model}
+                        value={effectiveOnboardingModel}
                         onChange={e => setAgentForm({ ...agentForm, model: e.target.value })}
                         required
                       >
@@ -2570,6 +2540,15 @@ export default function Numbers() {
           </div>
         )}
       </Modal>
+
+      <ConfirmModal
+        open={!!confirmDeleteNumber}
+        onClose={() => setConfirmDeleteNumber(null)}
+        onConfirm={() => handleDelete(confirmDeleteNumber)}
+        title="Eliminar número de WhatsApp"
+        message={`¿Eliminar "${confirmDeleteNumber?.display_name}"? Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+      />
 
     </div>
   )
