@@ -760,8 +760,10 @@ export default function Numbers() {
     const sessionName = `zonawa_${user.id.slice(0, 8)}_${Date.now()}`
     setInstanceSessionName(sessionName)
 
-    // Generar un token secreto de 16 caracteres hexadecimales localmente
-    const webhookSecret = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    // Generar un token secreto criptográficamente seguro de 32 caracteres hexadecimales (128 bits)
+    const secretBytes = new Uint8Array(16)
+    crypto.getRandomValues(secretBytes)
+    const webhookSecret = Array.from(secretBytes, (b) => b.toString(16).padStart(2, '0')).join('')
 
     try {
       const { data, error } = await supabase.from('whatsapp_numbers').insert({
@@ -1484,7 +1486,7 @@ export default function Numbers() {
                     <p className="number-phone">{number.phone_number || 'Sin número asignado'}</p>
                     <p className="number-session">{number.session_name}</p>
                     <span style={{ fontSize: '0.62rem', color: 'var(--text-3)', background: 'rgba(255,255,255,0.03)', padding: '2px 6px', borderRadius: '4px', display: 'inline-block', marginTop: '2px', fontFamily: 'monospace' }}>
-                      Secret Token: {number.webhook_secret || 'No generado'}
+                      Secret Token: {number.webhook_secret ? `${number.webhook_secret.slice(0, 4)}••••••••${number.webhook_secret.slice(-4)}` : 'No generado'}
                     </span>
                   </div>
                 </div>

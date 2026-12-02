@@ -126,9 +126,21 @@ export function AuthProvider({ children }) {
   }
 
   async function updateProfile(updates) {
+    // Allowlist strictly user-editable fields so privileged columns are never sent from client
+    const safeUpdates = {
+      first_name: String(updates.first_name || '').trim(),
+      last_name: String(updates.last_name || '').trim(),
+      phone: String(updates.phone || '').trim(),
+      company_name: String(updates.company_name || '').trim(),
+      timezone: updates.timezone || 'America/Bogota',
+      updated_at: new Date().toISOString(),
+    }
+    if (typeof updates.wacoin_auto_consume === 'boolean') {
+      safeUpdates.wacoin_auto_consume = updates.wacoin_auto_consume
+    }
     const { data, error } = await supabase
       .from('profiles')
-      .update({ ...updates, updated_at: new Date().toISOString() })
+      .update(safeUpdates)
       .eq('id', user.id)
       .select()
       .single()

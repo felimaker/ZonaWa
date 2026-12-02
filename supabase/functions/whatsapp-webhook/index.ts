@@ -6,6 +6,48 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+declare const EdgeRuntime: { waitUntil?: (promise: Promise<unknown>) => void } | undefined
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder()
+  const bufA = enc.encode(a)
+  const bufB = enc.encode(b)
+  if (bufA.length !== bufB.length) return false
+  let diff = 0
+  for (let i = 0; i < bufA.length; i++) {
+    diff |= bufA[i] ^ bufB[i]
+  }
+  return diff === 0
+}
+
+function isSafePublicHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false
+    }
+    if (
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^0\./.test(host) ||
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(host) ||
+      host === '[::1]' ||
+      host.startsWith('[fc') ||
+      host.startsWith('[fd') ||
+      host.startsWith('[fe80')
+    ) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 serve(async (req) => {
   // Manejar solicitudes CORS Preflight
   if (req.method === 'OPTIONS') {
@@ -51,10 +93,10 @@ serve(async (req) => {
     }
 
     const urlParams = new URL(req.url).searchParams
-    const incomingSecret = urlParams.get('secret')
+    const incomingSecret = urlParams.get('secret') || ''
 
-    if (numData.webhook_secret && numData.webhook_secret !== incomingSecret) {
-      console.error(`[ERROR] Token secreto inválido en el webhook para la sesión ${instance}. Recibido: ${incomingSecret}`);
+    if (!numData.webhook_secret || !incomingSecret || !timingSafeEqualStr(numData.webhook_secret, incomingSecret)) {
+      console.error(`[ERROR] Token secreto inválido o ausente en el webhook para la sesión ${instance}.`)
       return new Response(JSON.stringify({ error: 'Unauthorized: Invalid webhook secret' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -338,35 +380,11 @@ serve(async (req) => {
           })
         }
 
-        // E2. Consumir créditos WaCoin según configuración de app_settings
-        const { data: appCfg } = await supabase
-          .from('app_settings')
-          .select('wacoin_cost_per_message, require_wacoins_for_bot')
-          .eq('id', 1)
-          .maybeSingle()
-        const costPerMsg = Math.max(0, appCfg?.wacoin_cost_per_message ?? 1)
-        if (costPerMsg > 0) {
-          const { data: coinRes } = await supabase
-            .rpc('consume_wacoins', {
-              p_user_id: numData.user_id,
-              p_amount: costPerMsg,
-              p_description: `Respuesta IA a ${customerPhone}`,
-            })
-            .maybeSingle()
-
-          if (coinRes && !coinRes.ok) {
-            await insertAuditLog(
-              supabase,
-              numData.user_id,
-              numData.id,
-              'NO_WACOINS',
-              'Saldo insuficiente de WaCoins para procesar respuesta IA.'
-            )
-            return new Response(JSON.stringify({ success: true, no_wacoins: true }), {
-              headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-            })
-          }
-        }
+        // Actualizar marca de tiempo de actividad de la conversación tras recibir mensaje válido
+        await supabase
+          .from('conversations')
+          .update({ last_message_at: new Date().toISOString() })
+          .eq('id', convData.id)
 
         // F. Obtener la configuración del bot para este número (cargado anticipadamente)
         const { data: botConfig, error: configErr } = await supabase
@@ -581,22 +599,55 @@ serve(async (req) => {
           })
         }
 
-        // I. Obtener Conexión de IA Activa y Cifrada
+        // I. Obtener Conexión de IA Activa y Cifrada (solo tras superar todos los filtros de handoff/contactos/triggers)
         const { data: connData, error: connErr } = await supabase
           .from('decrypted_ai_connections')
           .select('*')
           .eq('id', botConfig.connection_id)
+          .eq('user_id', numData.user_id)
+          .eq('is_active', true)
           .single()
 
-        if (connErr || !connData) {
-          console.error('[ERROR] No se encontró la conexión de IA activa asignada a este bot en la tabla ai_connections.')
-          return new Response(JSON.stringify({ error: 'AI Connection credentials not found' }), {
+        if (connErr || !connData || !connData.api_key || connData.api_key === '***') {
+          console.error('[ERROR] No se encontró conexión de IA activa y válida para este bot.')
+          await insertAuditLog(supabase, numData.user_id, numData.id, 'AI_ERROR', 'La conexión de IA asignada está inactiva o no existe.')
+          return new Response(JSON.stringify({ error: 'Active AI Connection credentials not found' }), {
             status: 404,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
           })
         }
 
-        console.log(`[VERIFICADOR] Conexión de IA encontrada: Provider = ${connData.provider}, Nickname = "${connData.nickname}"`)
+        // I2. Consumir créditos WaCoin únicamente cuando ya pasó todos los filtros y va a ejecutar el LLM
+        const { data: appCfg } = await supabase
+          .from('app_settings')
+          .select('wacoin_cost_per_message, require_wacoins_for_bot')
+          .eq('id', 1)
+          .maybeSingle()
+        const costPerMsg = Math.max(0, appCfg?.wacoin_cost_per_message ?? 1)
+        if (costPerMsg > 0) {
+          const { data: coinRes } = await supabase
+            .rpc('consume_wacoins', {
+              p_user_id: numData.user_id,
+              p_amount: costPerMsg,
+              p_description: `Respuesta IA a ${customerPhone}`,
+            })
+            .maybeSingle()
+
+          if (coinRes && !coinRes.ok) {
+            await insertAuditLog(
+              supabase,
+              numData.user_id,
+              numData.id,
+              'NO_WACOINS',
+              'Saldo insuficiente de WaCoins para procesar respuesta IA.'
+            )
+            return new Response(JSON.stringify({ success: true, no_wacoins: true }), {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            })
+          }
+        }
+
+        console.log(`[VERIFICADOR] Conexión de IA verificada: Provider = ${connData.provider}, Nickname = "${connData.nickname}"`)
 
         // J. Ensamblar Prompt y Llamar a Proveedor
         const rulesList = botConfig.agents?.rules || []
@@ -637,8 +688,7 @@ serve(async (req) => {
           }))
         ]
 
-        console.log(`[VERIFICADOR] Llamando al LLM: ${connData.provider} con System Prompt: "${systemPrompt.slice(0, 150)}..." y temperatura ${temperature}`)
-        console.log(`[VERIFICADOR] Historial de mensajes ensamblado para LLM:`, JSON.stringify(messagesPayload, null, 2))
+        console.log(`[VERIFICADOR] Llamando al LLM: ${connData.provider} (${sortedHistory.length} mensajes de contexto, temp=${temperature})`)
 
         let responseText = ""
         let tokensPrompt = 0
@@ -666,7 +716,7 @@ serve(async (req) => {
           }
         }
 
-        console.log(`[VERIFICADOR] API Key del proveedor (${connData.provider}): "${connData.api_key ? connData.api_key.slice(0, 10) + '...' : 'VACÍA'}"`)
+        // Nunca registrar fragmentos de API Keys en logs de servidor
 
         try {
           if (connData.provider === 'openai' || connData.provider === 'groq' || connData.provider === 'gemini') {
@@ -704,7 +754,6 @@ serve(async (req) => {
             }
 
             const aiJson = await aiRes.json()
-            console.log(`[VERIFICADOR] JSON de respuesta de la API de ${connData.provider}:`, JSON.stringify(aiJson, null, 2))
             responseText = aiJson.choices?.[0]?.message?.content || ""
             tokensPrompt = aiJson.usage?.prompt_tokens || 0
             tokensCompletion = aiJson.usage?.completion_tokens || 0
@@ -747,7 +796,6 @@ serve(async (req) => {
             }
 
             const aiJson = await aiRes.json()
-            console.log(`[VERIFICADOR] JSON de respuesta de la API de Claude:`, JSON.stringify(aiJson, null, 2))
             responseText = aiJson.content?.[0]?.text || ""
             tokensPrompt = aiJson.usage?.input_tokens || 0
             tokensCompletion = aiJson.usage?.output_tokens || 0
@@ -905,6 +953,10 @@ async function dispatchCrmWebhook(supabase: any, conversationId: string, message
 
     for (const webhook of webhooks) {
       if (webhook.events.includes(event)) {
+        if (!isSafePublicHttpsUrl(webhook.url)) {
+          console.warn(`[CRM Webhook] URL bloqueada por política anti-SSRF: ${webhook.url}`)
+          continue
+        }
         const payload = {
           event,
           timestamp: new Date().toISOString(),
@@ -922,13 +974,14 @@ async function dispatchCrmWebhook(supabase: any, conversationId: string, message
         const signature = await signWebhookPayload(payloadStr, webhook.secret)
 
         console.log(`[CRM Webhook] Despachando evento "${event}" a: ${webhook.url}`)
-        fetch(webhook.url, {
+        fetchWithTimeout(webhook.url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'X-ZonaWa-Signature': signature
           },
-          body: payloadStr
+          body: payloadStr,
+          timeout: 6000
         }).catch(err => {
           console.error(`[CRM Webhook] Error llamando webhook ${webhook.url}:`, err)
         })
@@ -963,8 +1016,13 @@ async function insertMessageToDb(supabase: any, conversationId: string, messageI
     return null
   }
 
-  // Despachar eventos de webhook para CRM de manera asíncrona
-  dispatchCrmWebhook(supabase, conversationId, data).then(() => {})
+  // Despachar eventos de webhook para CRM de manera asíncrona preservando el ciclo de vida en Deno Edge
+  const crmTask = dispatchCrmWebhook(supabase, conversationId, data)
+  if (typeof EdgeRuntime !== 'undefined' && typeof EdgeRuntime.waitUntil === 'function') {
+    EdgeRuntime.waitUntil(crmTask)
+  } else {
+    crmTask.then(() => {})
+  }
 
   return data
 }

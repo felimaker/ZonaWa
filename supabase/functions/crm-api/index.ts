@@ -7,6 +7,40 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS, DELETE, PUT',
 }
 
+function isSafePublicHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false
+    }
+    if (
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^0\./.test(host) ||
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(host) ||
+      host === '[::1]' ||
+      host.startsWith('[fc') ||
+      host.startsWith('[fd') ||
+      host.startsWith('[fe80')
+    ) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function generateSecureWebhookSecret(): string {
+  const bytes = new Uint8Array(24)
+  crypto.getRandomValues(bytes)
+  return 'zw_sec_' + Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 async function sha256(message: string): Promise<string> {
   const msgBuffer = new TextEncoder().encode(message)
   const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer)
@@ -235,22 +269,38 @@ serve(async (req) => {
       const body = await req.json()
       const { url, events } = body
 
-      if (!url || !events || !Array.isArray(events)) {
-        return new Response(JSON.stringify({ error: 'url (string) and events (array) are required.' }), {
+      if (!url || typeof url !== 'string' || !events || !Array.isArray(events) || events.length === 0) {
+        return new Response(JSON.stringify({ error: 'url (string) and non-empty events (array) are required.' }), {
           status: 400,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         })
       }
 
-      const randomSecret = 'zw_sec_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
+      if (!isSafePublicHttpsUrl(url)) {
+        return new Response(JSON.stringify({ error: 'Invalid webhook URL. Must be a public https:// endpoint.' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        })
+      }
+
+      const allowedEvents = new Set(['message.received', 'message.sent'])
+      const sanitizedEvents = events.filter((ev) => typeof ev === 'string' && allowedEvents.has(ev))
+      if (sanitizedEvents.length === 0) {
+        return new Response(JSON.stringify({ error: 'Invalid events. Allowed: message.received, message.sent.' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        })
+      }
+
+      const randomSecret = generateSecureWebhookSecret()
 
       const { data: webhook, error: webErr } = await supabase
         .from('crm_webhooks')
         .insert({
           user_id: userId,
-          url: url,
+          url: url.trim(),
           secret: randomSecret,
-          events: events,
+          events: sanitizedEvents,
           is_active: true
         })
         .select()
@@ -259,7 +309,7 @@ serve(async (req) => {
       if (webErr) throw webErr
 
       return new Response(JSON.stringify(webhook), {
-        status: 211, // Created (equivalent)
+        status: 201,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
     }

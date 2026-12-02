@@ -10,7 +10,7 @@ export default function AuthForm() {
   const [mode, setMode] = useState(() => searchParams.get('mode') || 'login') // 'login' | 'signup' | 'recover' | 'update-password'
   const [loading, setLoading] = useState(false)
   const [showPass, setShowPass] = useState(false)
-  const [authSettings, setAuthSettings] = useState({ google_auth_enabled: false, registration_enabled: true })
+  const [authSettings, setAuthSettings] = useState({ google_auth_enabled: false, registration_enabled: true, maintenance_mode: false })
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '' })
   const { signIn, signUp, signInWithGoogle, resetPassword, updatePassword } = useAuth()
   const { toast } = useToast()
@@ -19,11 +19,16 @@ export default function AuthForm() {
   useEffect(() => {
     supabase
       .from('app_settings')
-      .select('google_auth_enabled, registration_enabled')
+      .select('google_auth_enabled, registration_enabled, maintenance_mode')
       .eq('id', 1)
       .maybeSingle()
       .then(({ data }) => {
-        if (data) setAuthSettings(data)
+        if (data) {
+          setAuthSettings(data)
+          if (!data.registration_enabled) {
+            setMode((prev) => (prev === 'signup' ? 'login' : prev))
+          }
+        }
       })
   }, [])
 
@@ -37,6 +42,9 @@ export default function AuthForm() {
         await signIn({ email: form.email, password: form.password })
         navigate('/dashboard')
       } else if (mode === 'signup') {
+        if (!authSettings.registration_enabled) {
+          throw new Error('El registro de nuevas cuentas está deshabilitado temporalmente.')
+        }
         await signUp({ email: form.email, password: form.password, firstName: form.firstName, lastName: form.lastName })
         toast({ message: 'Cuenta creada. Verifica tu correo.', type: 'success' })
         setMode('login')
@@ -79,12 +87,14 @@ export default function AuthForm() {
         {/* Mostrar pestañas solo en Login y Registro */}
         {(mode === 'login' || mode === 'signup') && (
           <div className="auth-tabs">
-            <button className={`auth-tab ${mode === 'login' ? 'active' : ''}`} onClick={() => setMode('login')}>
+            <button type="button" className={`auth-tab ${mode === 'login' ? 'active' : ''}`} onClick={() => setMode('login')}>
               Iniciar Sesión
             </button>
-            <button className={`auth-tab ${mode === 'signup' ? 'active' : ''}`} onClick={() => setMode('signup')}>
-              Registrarse
-            </button>
+            {authSettings.registration_enabled && (
+              <button type="button" className={`auth-tab ${mode === 'signup' ? 'active' : ''}`} onClick={() => setMode('signup')}>
+                Registrarse
+              </button>
+            )}
           </div>
         )}
 
@@ -144,7 +154,7 @@ export default function AuthForm() {
                   value={form.password}
                   onChange={update('password')}
                   required
-                  minLength={6}
+                  minLength={8}
                 />
                 <button type="button" className="input-icon-btn" onClick={() => setShowPass(!showPass)}>
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}

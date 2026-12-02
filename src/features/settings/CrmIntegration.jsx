@@ -137,9 +137,45 @@ export default function CrmIntegration() {
     }
   }
 
+  function isSafePublicHttpsUrl(rawUrl) {
+    try {
+      const parsed = new URL(rawUrl)
+      if (parsed.protocol !== 'https:') return false
+      const host = parsed.hostname.toLowerCase()
+      if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+        return false
+      }
+      if (
+        /^127\./.test(host) ||
+        /^10\./.test(host) ||
+        /^192\.168\./.test(host) ||
+        /^169\.254\./.test(host) ||
+        /^0\./.test(host) ||
+        /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(host)
+      ) {
+        return false
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function generateSecureWebhookSecret() {
+    const bytes = new Uint8Array(24)
+    crypto.getRandomValues(bytes)
+    return 'zw_sec_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  }
+
   async function handleCreateWebhook(e) {
     e.preventDefault()
-    if (!webhookUrl.trim()) return
+    const cleanUrl = webhookUrl.trim()
+    if (!cleanUrl) return
+
+    if (!isSafePublicHttpsUrl(cleanUrl)) {
+      toast({ message: 'La URL del Webhook debe ser pública y comenzar con https://', type: 'warning' })
+      return
+    }
     
     const selectedEvents = Object.keys(events).filter(k => events[k])
     if (selectedEvents.length === 0) {
@@ -149,13 +185,13 @@ export default function CrmIntegration() {
 
     setCreatingWebhook(true)
     try {
-      const randomSecret = 'zw_sec_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
+      const randomSecret = generateSecureWebhookSecret()
       
       const { error } = await supabase
         .from('crm_webhooks')
         .insert({
           user_id: user.id,
-          url: webhookUrl,
+          url: cleanUrl,
           secret: randomSecret,
           events: selectedEvents,
           is_active: true

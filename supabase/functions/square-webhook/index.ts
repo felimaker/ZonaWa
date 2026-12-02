@@ -105,7 +105,14 @@ async function processSquareEvent(
         return
       }
 
-      let meta: { user_id?: string; kind?: string; item_id?: string; wacoins?: number; amount_cop?: number }
+      let meta: {
+        user_id?: string
+        kind?: string
+        item_id?: string
+        expected_usd_cents?: number
+        wacoins?: number
+        amount_cop?: number
+      }
       try {
         meta = JSON.parse(noteRaw)
       } catch {
@@ -124,111 +131,57 @@ async function processSquareEvent(
         return
       }
 
-      // Verify tenant exists in backend
-      const { data: prof } = await supabase
-        .from('profiles')
-        .select('id, wacoin_balance')
-        .eq('id', meta.user_id)
-        .maybeSingle()
-
-      if (!prof) {
+      // Verify actual paid amount against catalog / expected price to prevent tampered payment notes
+      const amountMoney = (payment.amount_money || payment.total_money) as { amount?: number; currency?: string } | undefined
+      const paidAmountCents = typeof amountMoney?.amount === 'number' ? amountMoney.amount : null
+      if (meta.expected_usd_cents && paidAmountCents !== null && paidAmountCents < meta.expected_usd_cents) {
         await supabase
           .from('square_webhook_events')
-          .update({ status: 'failed', error_summary: 'Tenant profile not found', processed_at: new Date().toISOString() })
+          .update({
+            status: 'failed',
+            error_summary: `Underpaid amount: expected ${meta.expected_usd_cents}, got ${paidAmountCents}`,
+            processed_at: new Date().toISOString(),
+          })
           .eq('event_id', eventId)
         return
       }
 
-      // Idempotency on paymentId in subscriptions
-      const { data: existingSub } = await supabase
-        .from('subscriptions')
-        .select('id')
-        .eq('external_payment_id', paymentId)
-        .maybeSingle()
+      // Atomic fulfillment via SECURITY DEFINER RPC (prevents race conditions on wacoin_balance & subscriptions)
+      const { data: fulfillRes, error: fulfillErr } = await supabase.rpc('fulfill_payment_atomic', {
+        p_user_id: meta.user_id,
+        p_provider: 'square',
+        p_environment: environment,
+        p_external_payment_id: paymentId,
+        p_external_customer_id: (payment.customer_id as string) || null,
+        p_merchant_id: merchantId,
+        p_kind: meta.kind === 'wacoin_pack' ? 'wacoin_pack' : 'plan',
+        p_item_id: meta.item_id,
+        p_fallback_wacoins: Number(meta.wacoins || 0),
+        p_fallback_amount_cop: Number(meta.amount_cop || 0),
+      })
 
-      if (existingSub) {
+      if (fulfillErr) {
+        throw fulfillErr
+      }
+
+      if (fulfillRes && fulfillRes.ok === false) {
+        await supabase
+          .from('square_webhook_events')
+          .update({
+            status: 'failed',
+            error_summary: `Fulfillment rejected: ${fulfillRes.reason || 'unknown'}`,
+            processed_at: new Date().toISOString(),
+          })
+          .eq('event_id', eventId)
+        return
+      }
+
+      if (fulfillRes?.duplicate) {
         await supabase
           .from('square_webhook_events')
           .update({ status: 'ignored', error_summary: 'Payment already fulfilled', processed_at: new Date().toISOString() })
           .eq('event_id', eventId)
         return
-      }
-
-      if (meta.kind === 'wacoin_pack') {
-        const { data: pack } = await supabase
-          .from('wacoin_packages')
-          .select('name, wacoins, bonus_wacoins, price_cop')
-          .eq('id', meta.item_id)
-          .maybeSingle()
-
-        const coins = pack ? Number(pack.wacoins) + Number(pack.bonus_wacoins || 0) : Number(meta.wacoins || 0)
-        if (coins > 0) {
-          await supabase
-            .from('profiles')
-            .update({ wacoin_balance: (prof.wacoin_balance || 0) + coins, updated_at: new Date().toISOString() })
-            .eq('id', prof.id)
-
-          await supabase.from('wacoin_transactions').insert({
-            user_id: prof.id,
-            amount: coins,
-            type: 'purchase',
-            description: `Compra ${pack?.name || meta.item_id} (Square ${environment})`,
-          })
-
-          await supabase.from('subscriptions').insert({
-            user_id: prof.id,
-            provider: 'square',
-            external_payment_id: paymentId,
-            merchant_id: merchantId,
-            environment,
-            plan: 'free',
-            amount_cop: pack?.price_cop || meta.amount_cop || 0,
-            status: 'active',
-          })
-        }
-      } else {
-        const { data: plan } = await supabase
-          .from('subscription_plans')
-          .select('id, name, duration_days, included_wacoins, price_cop')
-          .eq('id', meta.item_id)
-          .maybeSingle()
-
-        if (plan) {
-          const nextEnd = new Date()
-          nextEnd.setDate(nextEnd.getDate() + (plan.duration_days || 30))
-
-          await supabase
-            .from('profiles')
-            .update({
-              plan: plan.id,
-              plan_expires_at: nextEnd.toISOString(),
-              wacoin_balance: (prof.wacoin_balance || 0) + (plan.included_wacoins || 0),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', prof.id)
-
-          await supabase.from('subscriptions').insert({
-            user_id: prof.id,
-            provider: 'square',
-            external_payment_id: paymentId,
-            external_customer_id: (payment.customer_id as string) || null,
-            merchant_id: merchantId,
-            environment,
-            plan: plan.id,
-            amount_cop: plan.price_cop || meta.amount_cop || 0,
-            status: 'active',
-            current_period_end: nextEnd.toISOString(),
-          })
-
-          if (plan.included_wacoins > 0) {
-            await supabase.from('wacoin_transactions').insert({
-              user_id: prof.id,
-              amount: plan.included_wacoins,
-              type: 'subscription_credit',
-              description: `Créditos Plan ${plan.name} (Square ${environment})`,
-            })
-          }
-        }
       }
     }
 

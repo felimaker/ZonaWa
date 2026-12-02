@@ -144,13 +144,25 @@ serve(async (req) => {
       if (!webhookUrl || !String(webhookUrl).startsWith(expectedPrefix)) {
         return jsonResponse({ error: 'Invalid webhookUrl target' }, 400)
       }
+      // Enforce tenant webhook_secret on server side so webhook authentication can never be omitted
+      const { data: numRow } = await adminClient
+        .from('whatsapp_numbers')
+        .select('webhook_secret')
+        .eq('user_id', user.id)
+        .eq('session_name', instanceName)
+        .maybeSingle()
+
+      const finalWebhookUrl = numRow?.webhook_secret
+        ? `${expectedPrefix}?secret=${encodeURIComponent(numRow.webhook_secret)}`
+        : webhookUrl
+
       const res = await fetch(`${baseUrl}/webhook/set/${instanceName}`, {
         method: 'POST',
         headers: evoHeaders,
         body: JSON.stringify({
           webhook: {
             enabled: true,
-            url: webhookUrl,
+            url: finalWebhookUrl,
             byEvents: false,
             webhookByEvents: false,
             events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE'],

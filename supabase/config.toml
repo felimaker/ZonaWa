@@ -6,8 +6,5 @@ verify_jwt = false
 [functions.crm-api]
 verify_jwt = false
 
-[functions.payment-webhook]
-verify_jwt = false
-
 [functions.square-webhook]
 verify_jwt = false

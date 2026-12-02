@@ -13,6 +13,21 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function resolveTrustedAppUrl(): string {
+  const configured = Deno.env.get('APP_PUBLIC_URL')
+  if (configured) {
+    try {
+      const u = new URL(configured)
+      if (u.protocol === 'https:' || (u.protocol === 'http:' && u.hostname === 'localhost')) {
+        return u.origin
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  return 'https://zonawa.com'
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -22,7 +37,10 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const appUrl = Deno.env.get('APP_PUBLIC_URL') || req.headers.get('origin') || 'http://localhost:5173'
+    const reqOrigin = req.headers.get('origin') || ''
+    const appUrl = /^http:\/\/localhost:\d+$/.test(reqOrigin)
+      ? reqOrigin
+      : resolveTrustedAppUrl()
 
     const authHeader = req.headers.get('Authorization')
     if (!authHeader) return jsonResponse({ error: 'Unauthorized' }, 401)
@@ -40,6 +58,17 @@ serve(async (req) => {
     if (!itemId) return jsonResponse({ error: 'Falta itemId' }, 400)
 
     const adminClient = createClient(supabaseUrl, supabaseServiceKey)
+
+    const { data: prof } = await adminClient
+      .from('profiles')
+      .select('is_suspended')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    if (prof?.is_suspended) {
+      return jsonResponse({ error: 'Tu cuenta está suspendida. Contacta a soporte.' }, 403)
+    }
+
     const { data: settings } = await adminClient
       .from('app_settings')
       .select('payment_provider, payment_mode, square_location_id, square_production_location_id')
@@ -81,10 +110,15 @@ serve(async (req) => {
       amountCop = pack.price_cop
     }
 
+    if (!amountUsdCents || amountUsdCents <= 0) {
+      return jsonResponse({ error: 'Monto de pago inválido para este artículo.' }, 400)
+    }
+
     const noteMeta = JSON.stringify({
       user_id: user.id,
       kind,
       item_id: itemId,
+      expected_usd_cents: amountUsdCents,
       wacoins,
       amount_cop: amountCop,
     })
