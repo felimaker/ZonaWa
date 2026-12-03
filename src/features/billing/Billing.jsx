@@ -20,7 +20,7 @@ export default function Billing() {
 
   useEffect(() => {
     Promise.all([
-      supabase.from('app_settings').select('payment_provider, payment_mode, wacoin_cost_per_message').eq('id', 1).maybeSingle(),
+      supabase.rpc('get_public_app_settings').maybeSingle(),
       supabase.from('subscription_plans').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
       supabase.from('wacoin_packages').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
       user
