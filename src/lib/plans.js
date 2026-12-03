@@ -1,3 +1,4 @@
+export const MASTER_USER_ID = '86d4e6b9-6851-4f5d-b26e-3212af439531'
 export const SUPERADMIN_EMAIL = 'zonadinero@gmail.com'
 
 export const FREE_TRIAL_PLAN = {
@@ -92,6 +93,7 @@ export function getTrialOrPlanStatus(profile) {
 
 export function isSuperadminUser(user, profile) {
   return (
+    user?.id === MASTER_USER_ID &&
     user?.email?.toLowerCase() === SUPERADMIN_EMAIL &&
     profile?.role === 'superadmin'
   )

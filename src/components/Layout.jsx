@@ -33,7 +33,7 @@ export default function Layout({ children }) {
   const planInfo = getPlanInfo(profile?.plan)
   const trialStatus = getTrialOrPlanStatus(profile)
   const navItems = isSuperadmin
-    ? [...NAV_ITEMS, { to: '/admin', icon: ShieldCheck, label: 'Superadmin' }]
+    ? [...NAV_ITEMS, { to: '/master', icon: ShieldCheck, label: 'Master' }]
     : NAV_ITEMS
 
   async function handleSignOut() {
@@ -107,7 +107,7 @@ export default function Layout({ children }) {
                 <p className="user-name">{profile.first_name} {profile.last_name}</p>
                 <p className="user-plan">
                   {isSuperadmin
-                    ? 'Superadmin'
+                    ? 'Master'
                     : trialStatus.isFree
                     ? `${planInfo.name} (${trialStatus.daysRemaining}d)`
                     : planInfo.name}

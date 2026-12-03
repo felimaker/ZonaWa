@@ -23,7 +23,7 @@ const Agents = lazy(() => import('./features/agents/Agents'))
 const Consumption = lazy(() => import('./features/consumption/Consumption'))
 const Help = lazy(() => import('./features/help/Help'))
 const Billing = lazy(() => import('./features/billing/Billing'))
-const SuperAdmin = lazy(() => import('./features/admin/SuperAdmin'))
+const Master = lazy(() => import('./features/admin/Master'))
 
 function PageFallback() {
   return (
@@ -107,11 +107,12 @@ export default function App() {
                       <Layout><Billing /></Layout>
                     </PrivateRoute>
                   } />
-                  <Route path="/admin" element={
+                  <Route path="/master" element={
                     <PrivateRoute>
-                      <Layout><SuperAdmin /></Layout>
+                      <Layout><Master /></Layout>
                     </PrivateRoute>
                   } />
+                  <Route path="/admin" element={<Navigate to="/master" replace />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>

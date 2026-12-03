@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { 
   HelpCircle, MessageSquare, ChevronDown, ExternalLink, ShieldAlert, Cpu
 } from 'lucide-react'
+import SupportTickets from './SupportTickets'
 
 export default function Help() {
   const [openSection, setOpenSection] = useState('how-to-setup')
@@ -20,6 +21,7 @@ export default function Help() {
       </div>
 
       <div className="help-container">
+        <SupportTickets />
         <div className="help-accordions">
           
           {/* SECCIÓN 1: CONFIGURAR IA PASO A PASO */}
