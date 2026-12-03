@@ -1,16 +1,30 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+function buildCorsHeaders(req: Request) {
+  const origin = req.headers.get('origin') || ''
+  const configured = Deno.env.get('APP_PUBLIC_URL') || ''
+  const allowedOrigins = new Set([
+    'https://zonawa.com',
+    'https://www.zonawa.com',
+  ])
+  if (configured) {
+    try {
+      allowedOrigins.add(new URL(configured).origin)
+    } catch {
+      // ignore invalid APP_PUBLIC_URL
+    }
+  }
+  const isAllowed =
+    allowedOrigins.has(origin) ||
+    /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
 
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  })
+  return {
+    'Access-Control-Allow-Origin': isAllowed ? origin : 'https://zonawa.com',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Vary': 'Origin',
+  }
 }
 
 async function assertInstanceOwnership(
@@ -32,6 +46,13 @@ async function assertInstanceOwnership(
 }
 
 serve(async (req) => {
+  const corsHeaders = buildCorsHeaders(req)
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }

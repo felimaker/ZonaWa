@@ -18,9 +18,7 @@ export default function AuthForm() {
 
   useEffect(() => {
     supabase
-      .from('app_settings')
-      .select('google_auth_enabled, registration_enabled, maintenance_mode')
-      .eq('id', 1)
+      .rpc('get_public_app_settings')
       .maybeSingle()
       .then(({ data }) => {
         if (data) {

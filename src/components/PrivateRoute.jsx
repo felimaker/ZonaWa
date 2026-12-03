@@ -11,9 +11,7 @@ export default function PrivateRoute({ children }) {
   useEffect(() => {
     if (!user) return
     supabase
-      .from('app_settings')
-      .select('maintenance_mode')
-      .eq('id', 1)
+      .rpc('get_public_app_settings')
       .maybeSingle()
       .then(({ data }) => {
         if (data) setMaintenance(Boolean(data.maintenance_mode))
