@@ -1,6 +1,4 @@
 # Environment & Secrets
-.env
-.env.*
 !.env.example
 
 # Dependencies & Build
@@ -19,7 +17,6 @@ pnpm-debug.log*
 
 # OS & Editor
 .DS_Store
-.vscode/*
 !.vscode/extensions.json
 .idea/
 *.local
@@ -27,3 +24,4 @@ pnpm-debug.log*
 
 # Supabase
 supabase/.temp/
+config.bat
